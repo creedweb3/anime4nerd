@@ -1,7 +1,7 @@
 // WebGL2 runner for Anime4K's mpv-format GLSL shader chains.
 // Loaded lazily by the content script via import(chrome.runtime.getURL('gpu.js')).
 
-import { buildFragmentSource } from './mpv-hooks';
+import { buildFragmentSource, fusePasses } from './mpv-hooks';
 import { chainKey, type Settings } from './settings';
 import {
   Anime4kRenderer, HOOK, RenderSource, RenderStats, SourceSizeChanged,
@@ -182,7 +182,7 @@ interface CompiledPass {
   desc: string;
   program: WebGLProgram;
   inputs: (PassInput & { loc: WebGLUniformLocation | null; sizeLoc: WebGLUniformLocation | null })[];
-  output: Tex | null; // null: the canvas
+  outputs: Tex[]; // empty: the canvas; several: a fused pass (same size)
   final: boolean; // writes the texture the canvas is drawn from
   fbo: WebGLFramebuffer | null;
 }
@@ -202,6 +202,10 @@ function compile(gl: WebGL2RenderingContext, type: number, src: string, label: s
 let frameReuse = true;
 /** Redraw only what changed since the last frame (gpu-reuse.ts); off only to compare (tests). */
 export function setFrameReuse(on: boolean): void { frameReuse = on; }
+
+let passFusion = true;
+/** Run passes that read the same inputs as one draw with several outputs (fusePasses); off only to compare (tests). */
+export function setPassFusion(on: boolean): void { passFusion = on; }
 
 /**
  * colorOnly: no Anime4K; the frame at its own size with only the color controls (a video that is
@@ -303,7 +307,7 @@ async function buildRenderer(
   // --- build pass list ------------------------------------------------------
   // Pass outputs share textures once nothing reads them any more (see poolTextures): a long
   // chain needs a handful of textures per size instead of one per pass.
-  const plan = planChain(passes, w, h, scale);
+  const plan = planChain(passFusion ? fusePasses(passes) : passes, w, h, scale);
   const { slotOf, slots } = poolTextures(plan, !!reuse);
   // With deband, the chain reads the debanded frame in place of the video frame (texture 0).
   const debandTex = opts.deband ? makeTex(w, h, true) : null;
@@ -314,15 +318,17 @@ async function buildRenderer(
   const vs = compile(gl, gl.VERTEX_SHADER, VERT, 'vertex');
   const pendingPrograms: { prog: WebGLProgram; fs: WebGLShader; label: string }[] = [];
 
-  function addPass(desc: string, src: string, inputs: PassInput[], out: Tex | null): CompiledPass {
+  function addPass(desc: string, src: string, inputs: PassInput[], outs: Tex[]): CompiledPass {
     const { prog, fs } = startProgram(gl!, vs, src);
     pendingPrograms.push({ prog, fs, label: desc });
     let fbo: WebGLFramebuffer | null = null;
-    if (out) {
-      const stencil = reuse?.stencilFor(out.w, out.h);
+    if (outs.length) {
+      const stencil = reuse?.stencilFor(outs[0].w, outs[0].h);
       fbo = gl!.createFramebuffer()!;
       gl!.bindFramebuffer(gl!.FRAMEBUFFER, fbo);
-      gl!.framebufferTexture2D(gl!.FRAMEBUFFER, gl!.COLOR_ATTACHMENT0, gl!.TEXTURE_2D, out.tex, 0);
+      outs.forEach((o, k) => gl!.framebufferTexture2D(gl!.FRAMEBUFFER, gl!.COLOR_ATTACHMENT0 + k, gl!.TEXTURE_2D, o.tex, 0));
+      // Draw buffers are framebuffer state: set once here, kept for every later bind.
+      if (outs.length > 1) gl!.drawBuffers(outs.map((_, k) => gl!.COLOR_ATTACHMENT0 + k));
       if (stencil) gl!.framebufferRenderbuffer(gl!.FRAMEBUFFER, gl!.STENCIL_ATTACHMENT, gl!.RENDERBUFFER, stencil);
       if (gl!.checkFramebufferStatus(gl!.FRAMEBUFFER) !== gl!.FRAMEBUFFER_COMPLETE) {
         throw new Error('This GPU cannot render to half-float textures.');
@@ -330,17 +336,17 @@ async function buildRenderer(
     }
     // Uniform locations are resolved after linking completes (see below).
     const c: CompiledPass = {
-      desc, program: prog, output: out, fbo, final: false,
+      desc, program: prog, outputs: outs, fbo, final: false,
       inputs: inputs.map((i) => ({ ...i, loc: null, sizeLoc: null })),
     };
     compiled.push(c);
     return c;
   }
 
-  const debandPass = debandTex ? addPass('deband', DEBAND_FRAG, [{ name: 'SRC', tex: videoTex }], debandTex) : null;
+  const debandPass = debandTex ? addPass('deband', DEBAND_FRAG, [{ name: 'SRC', tex: videoTex }], [debandTex]) : null;
   for (const s of plan.steps) {
     const inputs = s.inputs.map((inp): PassInput => ({ name: inp.name, tex: texOf(inp.ref) }));
-    addPass(s.pass.desc, buildFragmentSource(s.pass, HOOK), inputs, texOf(s.out)).final = s.out === plan.final;
+    addPass(s.pass.desc, buildFragmentSource(s.pass, HOOK), inputs, s.outs.map(texOf)).final = s.outs.includes(plan.final);
   }
 
   const finalSize = plan.sizes[plan.final];
@@ -359,7 +365,7 @@ async function buildRenderer(
     canvas.width = bufW;
     canvas.height = bufH;
   }
-  const presentPass = addPass('present', PRESENT_FRAG, [{ name: 'FRAME', tex: texOf(plan.final) }], null);
+  const presentPass = addPass('present', PRESENT_FRAG, [{ name: 'FRAME', tex: texOf(plan.final) }], []);
 
   await finishPrograms(gl, pendingPrograms, () => destroyed);
   gl.deleteShader(vs);
@@ -421,7 +427,8 @@ async function buildRenderer(
     if (partial) gl!.enable(gl!.STENCIL_TEST); else gl!.disable(gl!.STENCIL_TEST);
     for (const c of compiled) {
       gl!.bindFramebuffer(gl!.FRAMEBUFFER, c.fbo);
-      gl!.viewport(0, 0, c.output ? c.output.w : canvas.width, c.output ? c.output.h : canvas.height);
+      const out = c.outputs[0];
+      gl!.viewport(0, 0, out ? out.w : canvas.width, out ? out.h : canvas.height);
       gl!.useProgram(c.program);
       if (partial) {
         // The canvas is always drawn in full; it has no stencil buffer.

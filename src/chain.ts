@@ -11,7 +11,7 @@ import upscaleDenoiseVL from './shaders/Anime4K_Upscale_Denoise_CNN_x2_VL.glsl';
 import upscaleM from './shaders/Anime4K_Upscale_CNN_x2_M.glsl';
 import darkenHQ from './shaders/Anime4K_Darken_HQ.glsl';
 import thinHQ from './shaders/Anime4K_Thin_HQ.glsl';
-import { HookPass, evalRpn, parseHookPasses } from './mpv-hooks';
+import { HookPass, evalRpn, parseHookPasses, passSaves } from './mpv-hooks';
 import type { Preset, Settings } from './settings';
 import type { ColorValues } from './color';
 
@@ -117,7 +117,7 @@ function sizeResolver(get: (name: string) => Size | undefined, w: number, h: num
  */
 export interface PlanStep {
   pass: HookPass;
-  out: number; // texture id written
+  outs: number[]; // texture ids written: one, or one per fused member (all the same size)
   inputs: { name: string; ref: number }[]; // ref: texture id
 }
 export interface Plan {
@@ -142,10 +142,12 @@ export function planChain(passes: HookPass[], w: number, h: number, scale: numbe
       if (id === undefined) throw new Error(`Pass "${p.desc}" binds unknown texture ${n}`);
       return { name: n, ref: id };
     });
-    sizes.push({ w: outW, h: outH });
-    const out = sizes.length - 1;
-    steps.push({ pass: p, out, inputs });
-    named.set(p.save ?? HOOK, out);
+    const outs = passSaves(p).map(() => {
+      sizes.push({ w: outW, h: outH });
+      return sizes.length - 1;
+    });
+    steps.push({ pass: p, outs, inputs });
+    passSaves(p).forEach((save, k) => named.set(save ?? HOOK, outs[k]));
   }
   return { sizes, steps, final: named.get(HOOK)! };
 }
@@ -171,10 +173,12 @@ export function poolTextures(plan: Plan, ownFinal = false): { slotOf: number[]; 
     for (let k = live.length - 1; k >= 0; k--) {
       if (lastRead[live[k]] < i) { free.push(slotOf[live[k]]); live.splice(k, 1); }
     }
-    const size = plan.sizes[s.out];
-    const reuse = ownFinal && s.out === plan.final ? -1 : free.findIndex((sl) => slots[sl].w === size.w && slots[sl].h === size.h);
-    if (reuse >= 0) { slotOf[s.out] = free[reuse]; free.splice(reuse, 1); } else { slots.push({ ...size }); slotOf[s.out] = slots.length - 1; }
-    live.push(s.out);
+    for (const out of s.outs) {
+      const size = plan.sizes[out];
+      const reuse = ownFinal && out === plan.final ? -1 : free.findIndex((sl) => slots[sl].w === size.w && slots[sl].h === size.h);
+      if (reuse >= 0) { slotOf[out] = free[reuse]; free.splice(reuse, 1); } else { slots.push({ ...size }); slotOf[out] = slots.length - 1; }
+      live.push(out);
+    }
   });
   return { slotOf, slots };
 }
@@ -212,7 +216,7 @@ export function chainCost(s: Settings, w: number, h: number, scale: number): num
   for (const step of plan.steps) {
     let wt = weightCache.get(step.pass);
     if (wt === undefined) { wt = passWeight(step.pass.body); weightCache.set(step.pass, wt); }
-    total += plan.sizes[step.out].w * plan.sizes[step.out].h * wt;
+    total += plan.sizes[step.outs[0]].w * plan.sizes[step.outs[0]].h * wt;
   }
   return total;
 }

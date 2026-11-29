@@ -1,0 +1,65 @@
+// Pass fusion in a real Chromium browser: for every mode, the fused chain must draw exactly the
+// same pixels as the unfused one, and the GPU times of both are printed.
+//
+//   node test/fuse-e2e.mjs "C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe"
+//
+// A4K_SRC_W sets the source width (default 1920, a 1080p frame to 4K at 2x).
+
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const [exe] = process.argv.slice(2);
+if (!exe) { console.error('usage: node test/fuse-e2e.mjs <path to Brave/Edge/Chrome>'); process.exit(2); }
+
+function loadPlaywright() {
+  for (const base of [root, path.join(process.env.APPDATA ?? '', 'npm/node_modules/')]) {
+    try { return createRequire(path.join(base, 'x.js'))('playwright'); } catch { /* try next */ }
+  }
+  throw new Error('Playwright not found (npm i -g playwright)');
+}
+const { chromium } = loadPlaywright();
+
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'a4k-fuse-'));
+execFileSync(process.execPath, [path.join(root, 'node_modules', 'esbuild', 'bin', 'esbuild'), path.join(root, 'test', 'fuse.ts'),
+  '--bundle', '--format=esm', '--loader:.glsl=text', `--outfile=${path.join(work, 'fuse.js')}`, '--log-level=error']);
+fs.copyFileSync(path.join(root, 'test', 'still-source.png'), path.join(work, 'still-source.png'));
+fs.writeFileSync(path.join(work, 'index.html'), '<!doctype html><meta charset="utf-8"><script type="module" src="fuse.js"></script>');
+
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png' };
+const server = http.createServer((req, res) => {
+  const file = path.join(work, req.url === '/' ? 'index.html' : path.basename(req.url));
+  if (!fs.existsSync(file)) { res.writeHead(404).end(); return; }
+  res.writeHead(200, { 'Content-Type': types[path.extname(file)] ?? 'application/octet-stream' });
+  fs.createReadStream(file).pipe(res);
+}).listen(0, '127.0.0.1');
+await new Promise((r) => server.once('listening', r));
+
+const SRC_W = Number(process.env.A4K_SRC_W) || 1920;
+const results = [];
+const browser = await chromium.launch({ headless: true, executablePath: exe, args: ['--window-position=-32000,-32000'] });
+try {
+  const page = await browser.newPage();
+  page.on('console', (m) => { if (m.type() === 'error') console.log(`console: ${m.text()}`); });
+  await page.goto(`http://127.0.0.1:${server.address().port}/`);
+  await page.waitForFunction(() => 'a4kFuseCompare' in window);
+  for (const preset of ['A', 'B', 'C', 'AA', 'BB', 'CA']) {
+    const r = await page.evaluate(([p, w]) => window.a4kFuseCompare(p, w, 2, 120), [preset, SRC_W]);
+    const ok = r.sameSize && r.maxDiff === 0;
+    results.push(ok);
+    const gain = ((1 - r.msOn / r.msOff) * 100).toFixed(0);
+    console.log(`${ok ? 'PASS' : 'FAIL'} ${preset} ${r.size}: passes ${r.passes[0]} -> ${r.passes[1]}, VRAM ${r.mb[0]} -> ${r.mb[1]} MB, `
+      + `max pixel diff ${r.maxDiff} (${r.diffValues} values), GPU ${r.msOff} -> ${r.msOn} ms (${gain}% less, ${r.samples.join('/')} samples)`);
+  }
+} finally {
+  await browser.close();
+  server.close();
+}
+const failed = results.filter((r) => !r).length;
+console.log(`${results.length - failed}/${results.length} identical`);
+process.exit(failed ? 1 : 0);
