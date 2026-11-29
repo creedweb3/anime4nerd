@@ -29,9 +29,12 @@ const work = fs.mkdtempSync(path.join(os.tmpdir(), 'a4k-fuse-'));
 execFileSync(process.execPath, [path.join(root, 'node_modules', 'esbuild', 'bin', 'esbuild'), path.join(root, 'test', 'fuse.ts'),
   '--bundle', '--format=esm', '--loader:.glsl=text', `--outfile=${path.join(work, 'fuse.js')}`, '--log-level=error']);
 fs.copyFileSync(path.join(root, 'test', 'still-source.png'), path.join(work, 'still-source.png'));
+// A clip with motion and fine lines, so frame reuse redraws parts of most frames.
+execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=960x540:rate=24:duration=20',
+  '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-an', '-movflags', '+faststart', path.join(work, 'v.mp4')]);
 fs.writeFileSync(path.join(work, 'index.html'), '<!doctype html><meta charset="utf-8"><script type="module" src="fuse.js"></script>');
 
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.mp4': 'video/mp4' };
 const server = http.createServer((req, res) => {
   const file = path.join(work, req.url === '/' ? 'index.html' : path.basename(req.url));
   if (!fs.existsSync(file)) { res.writeHead(404).end(); return; }
@@ -55,6 +58,10 @@ try {
     const gain = ((1 - r.msOn / r.msOff) * 100).toFixed(0);
     console.log(`${ok ? 'PASS' : 'FAIL'} ${preset} ${r.size}: passes ${r.passes[0]} -> ${r.passes[1]}, VRAM ${r.mb[0]} -> ${r.mb[1]} MB, `
       + `max pixel diff ${r.maxDiff} (${r.diffValues} values), GPU ${r.msOff} -> ${r.msOn} ms (${gain}% less, ${r.samples.join('/')} samples)`);
+    const v = await page.evaluate((p) => window.a4kFuseVideo(p, 'v.mp4', 60), preset);
+    const vok = v.checked > 10 && v.maxDiff === 0;
+    results.push(vok);
+    console.log(`${vok ? 'PASS' : 'FAIL'} ${preset} video with frame reuse: max pixel diff ${v.maxDiff} over ${v.checked} frames (${v.raced} skipped), reach ${v.reach.join('/')}`);
   }
 } finally {
   await browser.close();
