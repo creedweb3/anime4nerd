@@ -27,11 +27,10 @@ export function frameVerdict(renderedFps: number, sourceFps: number | null): Fra
 /**
  * " · 8× capped: GPU load" when the renderer ran below the manual choice because the GPU could not
  * keep up (load-cap.ts), " · 8× capped: GPU limit" when the output did not fit its texture limit, else ''.
- * 1x is native (content.ts rawScale: shown at about the source size), a choice, not a cap.
  */
 export function capNote(u: Upscale, actualScale: number, byLoad = false): string {
   const want = requestedScale(u);
-  return want !== null && actualScale > 1 && actualScale < want ? ` · ${want}× capped: ${byLoad ? 'GPU load' : 'GPU limit'}` : '';
+  return want !== null && actualScale < want ? ` · ${want}× capped: ${byLoad ? 'GPU load' : 'GPU limit'}` : '';
 }
 
 /**

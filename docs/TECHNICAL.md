@@ -113,13 +113,8 @@ pixel-identical (`test/fuse-e2e.mjs`).
 The Anime4K networks are trained for exactly 2x, so larger factors chain extra
 `Upscale_CNN_x2_M` passes, one per doubling:
 
-- **native** (auto and 2x): when the video is shown at no more than 1.2x its
-  source size in device pixels (a 1080p episode on a 1080p screen), the x2
-  networks are skipped, as in mpv, and only the restore networks run at the
-  source size: the popup shows `(1×)`. Rendering 2x and shrinking it back
-  showed no visible gain, for several times the GPU work.
-- **auto** (default): otherwise 2x, or 4x when the video is shown at more than
-  2x its source size (e.g. 480p fullscreen on a 1080p screen). For 480p shown
+- **auto** (default): 2x, or 4x when the video is shown at more than 2x its
+  source size in device pixels (e.g. 480p fullscreen on a 1080p screen). For 480p shown
   at 1080p, 4x shrunk to the screen was measured against 2x stretched to it,
   on 11 anime frames: 4x kept lines as sharp as the original (edge 0.98-1.03),
   2x was softer (0.88-0.93).
@@ -129,6 +124,10 @@ The Anime4K networks are trained for exactly 2x, so larger factors chain extra
   load cap also runs in auto, without a note). The popup then shows e.g.
   `(4×) · 8× capped: GPU limit` or `GPU load`. A saved 16x or 32x (removed in
   1.3.0) becomes 8x. In practice 8x is reachable for 480p and smaller sources.
+
+A video shown at about its own size (1080p on a 1080p screen) still runs 2x and
+is shrunk back. Running only the restore networks at the source size, as mpv
+does there, was tried and dropped: lines came out visibly softer.
 
 When the output is larger than the video's place on screen, the renderer
 shrinks it there itself (`setDisplaySize` in `src/gpu.ts`) rather than leaving
