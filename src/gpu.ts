@@ -285,7 +285,7 @@ function compile(gl: WebGL2RenderingContext, type: number, src: string, label: s
 let frameReuse = true;
 
 let antialiasOn = true;
-/** Shrink to the shown size in the renderer (setDisplaySize); off only to compare (tests). */
+/** Tests only: turn the shrink to the shown size (setDisplaySize) off for every renderer, whatever the setting. */
 export function setAntialias(on: boolean): void { antialiasOn = on; }
 /** Redraw only what changed since the last frame (gpu-reuse.ts); off only to compare (tests). */
 export function setFrameReuse(on: boolean): void { frameReuse = on; }
@@ -520,7 +520,7 @@ async function buildRenderer(
   }
 
   // --- anti-aliased downscale to the shown size (setDisplaySize) ---------------------------
-  const antialias = antialiasOn;
+  const antialias = antialiasOn && settings.antialias !== false;
   const finalTex = texOf(plan.final);
   const presentInput = presentPass.inputs.find((inp) => inp.name === 'FRAME')!;
   /** The horizontal half's output (display width x chain height); null = present samples the chain output directly. */

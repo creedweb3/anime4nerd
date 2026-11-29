@@ -74,7 +74,7 @@ for (const p of PRESETS) {
 }
 for (const b of document.querySelectorAll<HTMLButtonElement>('[data-field]')) {
   b.addEventListener('click', () => {
-    const f = b.dataset.field as 'darkenLines' | 'thinLines';
+    const f = b.dataset.field as 'darkenLines' | 'thinLines' | 'antialias';
     void saveSettings((cur) => ({ [f]: !cur[f] }));
   });
 }
@@ -272,7 +272,7 @@ function paintSettings(s: Settings) {
     b.setAttribute('aria-checked', String(b.dataset.preset === s.preset));
   }
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-field]')) {
-    b.setAttribute('aria-checked', String(s[b.dataset.field as 'darkenLines' | 'thinLines']));
+    b.setAttribute('aria-checked', String(s[b.dataset.field as 'darkenLines' | 'thinLines' | 'antialias']));
   }
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-upscale]')) {
     b.setAttribute('aria-checked', String(b.dataset.upscale === s.upscale));
