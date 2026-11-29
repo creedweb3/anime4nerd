@@ -40,6 +40,8 @@ export interface Anime4kRenderer {
   stats(): RenderStats;
   /** Color controls for the next frames, or null for none (see color.ts). */
   setColor(v: ColorValues | null): void;
+  /** The size the picture is shown at, in device pixels: with anti-aliasing on, the renderer shrinks to it itself. */
+  setDisplaySize(w: number, h: number): void;
 }
 
 /** Thrown by render() when the decoded frame size no longer matches the textures; rebuild, don't fail. */

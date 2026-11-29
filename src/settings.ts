@@ -53,11 +53,13 @@ export interface Settings {
   darkenLines: boolean;
   thinLines: boolean;
   upscale: Upscale;
+  /** Shrink an upscale larger than the screen with a proper filter (gpu.ts setDisplaySize); on unless turned off. */
+  antialias: boolean;
 }
 
 /** Everything that changes the shader chain; a renderer is rebuilt when this changes. */
 export function chainKey(s: Settings): string {
-  return `${s.preset}|${s.darkenLines}|${s.thinLines}`;
+  return `${s.preset}|${s.darkenLines}|${s.thinLines}|${s.antialias}`;
 }
 
 export const PRESETS: { value: Preset; label: string; description: string }[] = [
@@ -79,6 +81,7 @@ export function normalize(raw: unknown): Settings {
     preset: PRESETS.some((p) => p.value === t.preset) ? (t.preset as Preset) : 'A',
     darkenLines: t.darkenLines === true,
     thinLines: t.thinLines === true,
+    antialias: t.antialias !== false,
     // 16x and 32x were removed (impractical): an old choice of either becomes the largest left.
     upscale: UPSCALES.includes(t.upscale as Upscale) ? (t.upscale as Upscale) : ['16x', '32x'].includes(t.upscale as string) ? '8x' : 'auto',
   };

@@ -959,6 +959,9 @@ class VideoUpscaler {
     }
     c.style.width = `${pw}px`;
     c.style.height = `${ph}px`;
+    // The picture's size on screen in device pixels: the renderer shrinks to it itself (anti-aliasing).
+    const dpr = window.devicePixelRatio || 1;
+    this.renderer?.setDisplaySize(pw * dpr, ph * dpr);
     // object-fit: cover (or none) paints past the content box; clip the canvas to it like the video.
     // inset() order: top right bottom left.
     const clip = [-oy, ox + pw - bw, oy + ph - bh, -ox].map((n) => Math.max(0, n));
