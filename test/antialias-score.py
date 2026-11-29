@@ -1,7 +1,8 @@
 """Scores test/antialias-e2e.mjs output: the renderer's own downscale ("aa") and the browser's
 plain bilinear shrink of the full-size output, each against a Lanczos reference shrink of that
 same output. Lower error = closer to a clean shrink; "jaggies" is error on edge pixels only,
-where stair steps show.
+where stair steps show. "halos" is ringing: how far, on average, the shrink goes outside the
+range of the full-size pixels around each output pixel (in luma levels; 0 = none).
 
     python test/antialias-score.py <out dir of antialias-e2e.mjs>
 """
@@ -28,8 +29,24 @@ def luma(img: np.ndarray) -> np.ndarray:
     return img[..., 0] * 0.2126 + img[..., 1] * 0.7152 + img[..., 2] * 0.0722
 
 
+def halos(img: np.ndarray, full: np.ndarray) -> float:
+    """Mean luma by which each pixel leaves the min-max range of the full-size pixels under it."""
+    h, w = img.shape[:2]
+    fh, fw = full.shape[:2]
+    ratio = fw / w
+    r = int(np.ceil(ratio))  # +-r full-size pixels around each output pixel's centre
+    fl = np.pad(luma(full), r, mode='edge')
+    win = np.lib.stride_tricks.sliding_window_view(fl, (2 * r + 1, 2 * r + 1))
+    cy = np.clip(np.round((np.arange(h) + 0.5) * fh / h - 0.5).astype(int), 0, fh - 1)
+    cx = np.clip(np.round((np.arange(w) + 0.5) * fw / w - 0.5).astype(int), 0, fw - 1)
+    patch = win[cy][:, cx]
+    lo, hi = patch.min(axis=(2, 3)), patch.max(axis=(2, 3))
+    y = luma(img)
+    return float((np.maximum(0, lo - y) + np.maximum(0, y - hi)).mean())
+
+
 def main(out: Path) -> None:
-    totals: dict[str, list[tuple[float, float, float]]] = {}
+    totals: dict[str, list[tuple[float, float, float, float]]] = {}
     for full_path in sorted(out.glob('*_full.png')):
         name = full_path.name[: -len('_full.png')]
         full_img = Image.open(full_path).convert('RGB')
@@ -40,18 +57,19 @@ def main(out: Path) -> None:
         gy, gx = np.gradient(luma(ref))
         mag = np.hypot(gx, gy)
         edges = mag > np.percentile(mag, 95)
-        imgs = {'browser': bilinear_4tap(np.asarray(full_img, dtype=np.float64), w, h)}
+        full_arr = np.asarray(full_img, dtype=np.float64)
+        imgs = {'browser': bilinear_4tap(full_arr, w, h)}
         imgs.update({k: np.asarray(Image.open(p).convert('RGB'), dtype=np.float64) for k, p in variants.items()})
         for k, img in imgs.items():
             err = np.abs(luma(img) - luma(ref))
             psnr = 10 * np.log10(255 ** 2 / ((img - ref) ** 2).mean())
-            totals.setdefault(k, []).append((err.mean(), err[edges].mean(), psnr))
+            totals.setdefault(k, []).append((err.mean(), err[edges].mean(), psnr, halos(img, full_arr)))
         Image.fromarray(np.clip(imgs['browser'], 0, 255).astype(np.uint8)).save(out / f'{name}_browser.png')
         Image.fromarray(ref.astype(np.uint8)).save(out / f'{name}_reference.png')
     print(f'{len(next(iter(totals.values())))} frames, error against a Lanczos shrink of the same output (lower = better)')
     for k, rows in totals.items():
         m = np.mean(rows, axis=0)
-        print(f'{k:22s} err {m[0]:.2f}  edges {m[1]:.2f}  PSNR {m[2]:.1f}')
+        print(f'{k:26s} err {m[0]:.2f}  edges {m[1]:.2f}  PSNR {m[2]:.1f}  halos {m[3]:.3f}')
 
 
 if __name__ == '__main__':

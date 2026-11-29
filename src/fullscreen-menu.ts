@@ -358,7 +358,7 @@ export class FullscreenMenu {
   private effects(): HTMLElement {
     const row = document.createElement('div');
     row.className = 'row';
-    for (const [field, text] of [['darkenLines', 'darken lines'], ['thinLines', 'thin lines'], ['antialias', 'anti-alias']] as const) {
+    for (const [field, text] of [['darkenLines', 'darken lines'], ['thinLines', 'thin lines']] as const) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'opt effect';
@@ -423,7 +423,7 @@ export class FullscreenMenu {
     for (const b of this.panel.querySelectorAll<HTMLButtonElement>('[data-preset]')) b.setAttribute('aria-checked', String(b.dataset.preset === s.preset));
     for (const b of this.panel.querySelectorAll<HTMLButtonElement>('[data-upscale]')) b.setAttribute('aria-checked', String(b.dataset.upscale === s.upscale));
     for (const b of this.panel.querySelectorAll<HTMLButtonElement>('[data-field]')) {
-      b.setAttribute('aria-checked', String(s[b.dataset.field as 'darkenLines' | 'thinLines' | 'antialias']));
+      b.setAttribute('aria-checked', String(s[b.dataset.field as 'darkenLines' | 'thinLines']));
     }
     const c = this.color();
     const upscaled = !!t?.enabled;

@@ -45,13 +45,13 @@ try {
   const page = await browser.newPage();
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   await page.waitForFunction(() => 'a4kAntialias' in window);
-  // A4K_FILTERS: cubic B,C pairs to try, ';'-separated (default Catmull-Rom and Mitchell).
+  // A4K_FILTERS: cubic B,C[,anti-ringing] to try, ';'-separated (default Catmull-Rom and Mitchell).
   const filters = (process.env.A4K_FILTERS ?? '0,0.5;0.3333,0.3333').split(';').map((f) => f.split(',').map(Number));
   for (const name of names) {
-    for (const [b, c] of filters) {
-      const r = await page.evaluate(([u, w, fb, fc]) => window.a4kAntialias('A', u, w, fb, fc), [`/truth/${name}.png`, displayW, b, c]);
+    for (const [b, c, ar = 0] of filters) {
+      const r = await page.evaluate(([u, w, fb, fc, fa]) => window.a4kAntialias('A', u, w, fb, fc, fa), [`/truth/${name}.png`, displayW, b, c, ar]);
       fs.writeFileSync(path.join(outDir, `${name}_full.png`), Buffer.from(r.full.split(',')[1], 'base64'));
-      fs.writeFileSync(path.join(outDir, `${name}_aa-B${b}-C${c}.png`), Buffer.from(r.aa.split(',')[1], 'base64'));
+      fs.writeFileSync(path.join(outDir, `${name}_aa-B${b}-C${c}${ar ? `-AR${ar}` : ''}.png`), Buffer.from(r.aa.split(',')[1], 'base64'));
     }
     console.log(`${name}: done`);
   }

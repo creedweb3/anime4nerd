@@ -32,6 +32,7 @@ function loadGpu(): Promise<GpuModule> {
 const MIN_VIDEO_PX = 200; // ignore thumbnails / preview videos
 const BUSY_RETRY_MS = 8; // wait before retrying a frame skipped because the GPU was still busy
 const NOT_READY_RETRY_MS = 50; // wait before retrying a frame skipped mid-seek or while buffering
+const NATIVE_MAX_ZOOM = 1.2; // restore only (no x2) while shown at no more than this x the source (mpv's x2 WHEN)
 // Each renderer holds a WebGL context, compiled shaders and large float textures; browsers
 // cap live contexts (~16) and evict the oldest, so a page full of videos must not get one each.
 const MAX_ACTIVE_RENDERERS = 2;
@@ -902,19 +903,29 @@ class VideoUpscaler {
 
   /** The scale to run: the wanted one, held down by the GPU-load cap (load-cap.ts). */
   private wantedScale(): number {
+    const raw = this.rawScale();
+    if (raw === 1) return 1; // native: the lightest chain there is, nothing to cap
     // Judged against the scale running now (or last run): only a step up is predicted.
-    return allowedScale(this.rawScale(), this.scale, this.measured, this.frameBudget(), this.loadCap, this.costOf());
+    return allowedScale(raw, this.scale, this.measured, this.frameBudget(), this.loadCap, this.costOf());
   }
 
-  /** Manual 2x-8x, or in auto 4x (a second x2 pass) only when the picture is drawn at more than 2x the source in device pixels. */
+  /**
+   * 1 (native) when the picture is shown at no more than 1.2x the source in device pixels (mpv's
+   * rule for skipping the x2 networks): only Anime4K's restore runs, at the source size, and
+   * nothing is shrunk afterwards. A 1080p episode on a 1080p screen looked the same as 2x shrunk
+   * back, for a fraction of the GPU work. A hand-picked 4x or 8x is kept. Else manual 2x-8x, or
+   * in auto 4x (a second x2 pass) only when it is shown at more than 2x.
+   */
   private rawScale(): number {
-    const manual = requestedScale(this.settings.upscale);
-    if (manual !== null) return manual;
     const v = this.video;
     const r = v.getBoundingClientRect();
     const { w, h } = paintedSize(getComputedStyle(v).objectFit, r.width, r.height, v.videoWidth, v.videoHeight);
     const src = uploadSize(v);
     const dpr = window.devicePixelRatio || 1;
+    const manual = requestedScale(this.settings.upscale);
+    const fits = w * dpr <= src.w * NATIVE_MAX_ZOOM && h * dpr <= src.h * NATIVE_MAX_ZOOM;
+    if (fits && (manual === null || manual <= 2)) return 1;
+    if (manual !== null) return manual;
     return w * dpr > src.w * 2 || h * dpr > src.h * 2 ? 4 : 2;
   }
 

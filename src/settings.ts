@@ -27,10 +27,11 @@ export function frameVerdict(renderedFps: number, sourceFps: number | null): Fra
 /**
  * " · 8× capped: GPU load" when the renderer ran below the manual choice because the GPU could not
  * keep up (load-cap.ts), " · 8× capped: GPU limit" when the output did not fit its texture limit, else ''.
+ * 1x is native (content.ts rawScale: shown at about the source size), a choice, not a cap.
  */
 export function capNote(u: Upscale, actualScale: number, byLoad = false): string {
   const want = requestedScale(u);
-  return want !== null && actualScale < want ? ` · ${want}× capped: ${byLoad ? 'GPU load' : 'GPU limit'}` : '';
+  return want !== null && actualScale > 1 && actualScale < want ? ` · ${want}× capped: ${byLoad ? 'GPU load' : 'GPU limit'}` : '';
 }
 
 /**
@@ -53,13 +54,11 @@ export interface Settings {
   darkenLines: boolean;
   thinLines: boolean;
   upscale: Upscale;
-  /** Shrink an upscale larger than the screen with a proper filter (gpu.ts setDisplaySize); on unless turned off. */
-  antialias: boolean;
 }
 
 /** Everything that changes the shader chain; a renderer is rebuilt when this changes. */
 export function chainKey(s: Settings): string {
-  return `${s.preset}|${s.darkenLines}|${s.thinLines}|${s.antialias}`;
+  return `${s.preset}|${s.darkenLines}|${s.thinLines}`;
 }
 
 export const PRESETS: { value: Preset; label: string; description: string }[] = [
@@ -81,7 +80,6 @@ export function normalize(raw: unknown): Settings {
     preset: PRESETS.some((p) => p.value === t.preset) ? (t.preset as Preset) : 'A',
     darkenLines: t.darkenLines === true,
     thinLines: t.thinLines === true,
-    antialias: t.antialias !== false,
     // 16x and 32x were removed (impractical): an old choice of either becomes the largest left.
     upscale: UPSCALES.includes(t.upscale as Upscale) ? (t.upscale as Upscale) : ['16x', '32x'].includes(t.upscale as string) ? '8x' : 'auto',
   };

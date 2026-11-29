@@ -54,23 +54,27 @@ float hash12(vec2 p) {
  */
 /** Downscale filter: the B, C cubic family (B = 0, C = 0.5 is Catmull-Rom; 1/3, 1/3 is Mitchell). */
 let DOWN_B = 0;
-let DOWN_C = 0.5;
-/** Tests only: pick the cubic for renderers built after this. */
-export function setDownFilter(b: number, c: number): void { DOWN_B = b; DOWN_C = c; }
+let DOWN_C = 1;
+/** Downscale anti-ringing, 0-1: how far the result is pulled into the range of the pixels under it. */
+let DOWN_AR = 1;
+/** Tests only: pick the cubic and anti-ringing for renderers built after this. */
+export function setDownFilter(b: number, c: number, ar = 0): void { DOWN_B = b; DOWN_C = c; DOWN_AR = ar; }
 
 /*
  * Anti-aliased downscale to the size the video is shown at (setDisplaySize). Left to the browser,
  * an upscale larger than the screen is shrunk with a 4-tap bilinear filter, which skips pixels
  * once it shrinks by 2x or more: thin diagonal lines break into stair steps and shimmer. Here it
- * is a Catmull-Rom cubic widened by the shrink ratio, so every source pixel counts; run in two
- * separable passes (downHFrag, then the vertical half inside the present pass). On 11 anime
- * frames shrunk from Anime4K 2x (test/antialias-e2e.mjs, antialias-score.py) it halved the edge
- * error against a Lanczos shrink (3.91 -> 1.92); Mitchell was softer than the browser, sharper
- * cubics began to ring. The result is clamped to 0-1.
+ * is a sharp cubic (B = 0, C = 1) widened by the shrink ratio, so every source pixel counts, with
+ * anti-ringing as in mpv: each result is clamped to the range of the pixels under the kernel's
+ * positive core, which removes the halos a sharp kernel leaves. Two separable passes (downHFrag,
+ * then the vertical half inside the present pass). On 11 anime frames shrunk from Anime4K 2x
+ * (test/antialias-e2e.mjs, antialias-score.py), edge error against a Lanczos shrink: browser
+ * 3.91, Catmull-Rom 1.92, this 1.23, with ringing under 0.01 luma levels; Mitchell was softer
+ * than the browser.
  */
 const cubicGlsl = () => `
-const float B = ${DOWN_B.toFixed(4)}, C = ${DOWN_C.toFixed(4)};
-float mitchell(float x) {
+const float B = ${DOWN_B.toFixed(4)}, C = ${DOWN_C.toFixed(4)}, AR = ${DOWN_AR.toFixed(4)};
+float cubic(float x) {
   x = abs(x);
   if (x < 1.0) return ((12.0 - 9.0 * B - 6.0 * C) * x * x * x + (-18.0 + 12.0 * B + 6.0 * C) * x * x + (6.0 - 2.0 * B)) / 6.0;
   if (x < 2.0) return ((-B - 6.0 * C) * x * x * x + (6.0 * B + 30.0 * C) * x * x + (-12.0 * B - 48.0 * C) * x + (8.0 * B + 24.0 * C)) / 6.0;
@@ -93,12 +97,17 @@ void main() {
   int maxX = int(FRAME_size.x) - 1;
   vec4 sum = vec4(0.0);
   float wsum = 0.0;
+  vec4 mn = vec4(1e9), mx = vec4(-1e9); // range of the pixels under the kernel's positive core
   for (int i = lo; i <= hi; i++) {
-    float w = mitchell((float(i) + 0.5 - cx) / u_ratio);
-    sum += w * texelFetch(FRAME_raw, ivec2(clamp(i, 0, maxX), y), 0);
+    float t = (float(i) + 0.5 - cx) / u_ratio;
+    vec4 p = texelFetch(FRAME_raw, ivec2(clamp(i, 0, maxX), y), 0);
+    float w = cubic(t);
+    sum += w * p;
     wsum += w;
+    if (abs(t) < 1.0) { mn = min(mn, p); mx = max(mx, p); }
   }
-  fragColor = sum / wsum;
+  vec4 r = sum / wsum;
+  fragColor = mix(r, clamp(r, mn, mx), AR);
 }`;
 
 const presentFrag = () => `#version 300 es
@@ -123,12 +132,17 @@ vec3 downV() {
   int maxY = int(FRAME_size.y) - 1;
   vec3 sum = vec3(0.0);
   float wsum = 0.0;
+  vec3 mn = vec3(1e9), mx = vec3(-1e9);
   for (int i = lo; i <= hi; i++) {
-    float w = mitchell((float(i) + 0.5 - cy) / ratio);
-    sum += w * texelFetch(FRAME_raw, ivec2(x, clamp(i, 0, maxY)), 0).rgb;
+    float t = (float(i) + 0.5 - cy) / ratio;
+    vec3 p = texelFetch(FRAME_raw, ivec2(x, clamp(i, 0, maxY)), 0).rgb;
+    float w = cubic(t);
+    sum += w * p;
     wsum += w;
+    if (abs(t) < 1.0) { mn = min(mn, p); mx = max(mx, p); }
   }
-  return clamp(sum / wsum, 0.0, 1.0);
+  vec3 r = sum / wsum;
+  return clamp(mix(r, clamp(r, mn, mx), AR), 0.0, 1.0);
 }
 void main() {
   vec3 c = u_down ? downV() : texture(FRAME_raw, vec2(v_uv.x, 1.0 - v_uv.y)).rgb;
@@ -269,6 +283,10 @@ function compile(gl: WebGL2RenderingContext, type: number, src: string, label: s
 }
 
 let frameReuse = true;
+
+let antialiasOn = true;
+/** Shrink to the shown size in the renderer (setDisplaySize); off only to compare (tests). */
+export function setAntialias(on: boolean): void { antialiasOn = on; }
 /** Redraw only what changed since the last frame (gpu-reuse.ts); off only to compare (tests). */
 export function setFrameReuse(on: boolean): void { frameReuse = on; }
 
@@ -502,7 +520,7 @@ async function buildRenderer(
   }
 
   // --- anti-aliased downscale to the shown size (setDisplaySize) ---------------------------
-  const antialias = settings.antialias !== false;
+  const antialias = antialiasOn;
   const finalTex = texOf(plan.final);
   const presentInput = presentPass.inputs.find((inp) => inp.name === 'FRAME')!;
   /** The horizontal half's output (display width x chain height); null = present samples the chain output directly. */
