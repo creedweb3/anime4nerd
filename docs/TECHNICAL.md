@@ -97,13 +97,6 @@ The standard Anime4K mpv mappings.
 
 Line effects append `Anime4K_Darken_HQ` and/or `Anime4K_Thin_HQ`.
 
-Every chain also runs Anime4Nerd's dark-side anti-ringing (`A4N_Antiring_Stats` after
-Clamp_Highlights, `A4N_Antiring_Clamp` after the networks and before the line effects): the
-output may not go darker than the darkest source pixel in a 5x5 window, minus 10% of the local
-range. Clamp_Highlights does the same for the bright side. On 1080p anime frames shrunk 2x and
-upscaled back (`test/antiring-e2e.mjs`) it brought overshoot down to plain-scaling level and
-raised PSNR in every mode, with lines still slightly sharper than the source.
-
 Passes that read the same inputs at the same size (the two halves of each 8-channel layer) run
 as one draw with several outputs (`fusePasses` in `src/mpv-hooks.ts`); the output is
 pixel-identical (`test/fuse-e2e.mjs`).

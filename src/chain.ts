@@ -11,8 +11,6 @@ import upscaleDenoiseVL from './shaders/Anime4K_Upscale_Denoise_CNN_x2_VL.glsl';
 import upscaleM from './shaders/Anime4K_Upscale_CNN_x2_M.glsl';
 import darkenHQ from './shaders/Anime4K_Darken_HQ.glsl';
 import thinHQ from './shaders/Anime4K_Thin_HQ.glsl';
-import antiringStats from './shaders/A4N_Antiring_Stats.glsl';
-import antiringClamp from './shaders/A4N_Antiring_Clamp.glsl';
 import { HookPass, evalRpn, parseHookPasses, passSaves } from './mpv-hooks';
 import type { Preset, Settings } from './settings';
 import type { ColorValues } from './color';
@@ -61,39 +59,18 @@ const ANIME4K_SHADERS: Record<string, string> = {
   'Anime4K_Upscale_CNN_x2_M.glsl': upscaleM,
   'Anime4K_Darken_HQ.glsl': darkenHQ,
   'Anime4K_Thin_HQ.glsl': thinHQ,
-  'A4N_Antiring_Stats.glsl': antiringStats,
-  'A4N_Antiring_Clamp.glsl': antiringClamp,
 };
-
-/**
- * Dark-side anti-ringing (A4N_Antiring_*.glsl): how far below the darkest nearby source pixel the
- * output may go, as a fraction of the local range. 0.1 was measured best on 1080p anime frames
- * (test/antiring-e2e.mjs): halos down to plain-scaling level, PSNR up in every mode, lines still
- * a little sharper than the source (0 makes them slightly softer than it).
- */
-const ANTIRING_SLACK = 0.1;
-
-/** Tests only: a slack that replaces the default (null = off); undefined = the default. */
-let slackOverride: number | null | undefined;
-export function setAntiring(slack: number | null | undefined): void { slackOverride = slack; }
-
-function antiringSlack(): number | null {
-  return slackOverride !== undefined ? slackOverride : ANTIRING_SLACK;
-}
 
 /** Standard Anime4K mpv preset chains (file names): one x2 step, plus an extra (M) x2 step per doubling beyond 2x. */
 function anime4kFiles(s: Settings, scale: number): string[] {
   const p: Preset = s.preset;
-  const slack = antiringSlack();
   const files = ['Anime4K_Clamp_Highlights.glsl'];
-  if (slack !== null) files.push('A4N_Antiring_Stats.glsl');
   if (p === 'A' || p === 'AA') files.push('Anime4K_Restore_CNN_VL.glsl');
   if (p === 'B' || p === 'BB') files.push('Anime4K_Restore_CNN_Soft_VL.glsl');
   files.push(p === 'C' || p === 'CA' ? 'Anime4K_Upscale_Denoise_CNN_x2_VL.glsl' : 'Anime4K_Upscale_CNN_x2_VL.glsl');
   if (p === 'AA' || p === 'CA') files.push('Anime4K_Restore_CNN_M.glsl');
   if (p === 'BB') files.push('Anime4K_Restore_CNN_Soft_M.glsl');
   for (let k = scale; k > 2; k /= 2) files.push('Anime4K_Upscale_CNN_x2_M.glsl');
-  if (slack !== null) files.push('A4N_Antiring_Clamp.glsl');
   if (s.darkenLines) files.push('Anime4K_Darken_HQ.glsl');
   if (s.thinLines) files.push('Anime4K_Thin_HQ.glsl');
   return files;
@@ -103,12 +80,9 @@ function anime4kFiles(s: Settings, scale: number): string[] {
 export const HOOK = 'MAIN';
 
 const parsedCache = new Map<string, HookPass[]>();
-function parseCached(name: string, slack: number | null): HookPass[] {
-  const src = name === 'A4N_Antiring_Clamp.glsl'
-    ? ANIME4K_SHADERS[name].replace('#define SLACK 0.0', `#define SLACK ${(slack ?? 0).toFixed(4)}`)
-    : ANIME4K_SHADERS[name];
-  let passes = parsedCache.get(src);
-  if (!passes) { passes = parseHookPasses(src); parsedCache.set(src, passes); }
+function parseCached(name: string): HookPass[] {
+  let passes = parsedCache.get(name);
+  if (!passes) { passes = parseHookPasses(ANIME4K_SHADERS[name]); parsedCache.set(name, passes); }
   return passes;
 }
 
@@ -117,7 +91,7 @@ export function orderedPasses(s: Settings, scale: number): HookPass[] {
   const passes: HookPass[] = [];
   const deferred: HookPass[] = []; // PREKERNEL hooks run after all MAIN hooks (as in mpv)
   for (const name of anime4kFiles(s, scale)) {
-    for (const p of parseCached(name, antiringSlack())) {
+    for (const p of parseCached(name)) {
       if (p.hook === HOOK) passes.push(p);
       else if (p.hook === 'PREKERNEL') deferred.push(p);
       // other hook points (LUMA, CHROMA...) are not used by the Anime4K files we ship
