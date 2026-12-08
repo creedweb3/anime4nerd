@@ -522,6 +522,7 @@ async function buildRenderer(
   // --- anti-aliased downscale to the shown size (setDisplaySize) ---------------------------
   const antialias = antialiasOn && settings.antialias !== false;
   const finalTex = texOf(plan.final);
+  let drawn = false; // finalTex holds a frame: a resize can present it again (setDisplaySize)
   const presentInput = presentPass.inputs.find((inp) => inp.name === 'FRAME')!;
   /** The horizontal half's output (display width x chain height); null = present samples the chain output directly. */
   let down: { tex: Tex; fbo: WebGLFramebuffer } | null = null;
@@ -541,8 +542,8 @@ async function buildRenderer(
    */
   function setDisplaySize(dw: number, dh: number) {
     if (!antialias || destroyed || gl!.isContextLost() || !(dw > 0 && dh > 0)) return;
-    const tw = Math.min(finalSize.w, Math.round(dw));
-    const th = Math.min(finalSize.h, Math.round(dh));
+    const tw = Math.min(finalSize.w, Math.max(1, Math.round(dw))); // a sliver under half a pixel is still 1, never 0
+    const th = Math.min(finalSize.h, Math.max(1, Math.round(dh)));
     if (tw === canvas.width && th === canvas.height && (down !== null) === (tw < finalSize.w && th < finalSize.h)) return;
     canvas.width = tw;
     canvas.height = th;
@@ -562,6 +563,17 @@ async function buildRenderer(
       textureBytes += canvas.width * finalSize.h * 8;
     }
     presentInput.tex = down ? down.tex : finalTex;
+    // Sizing the canvas cleared it (opaque black), and a paused video sends no frame to redraw it:
+    // present the last chain output again at the new size. The chain itself is not run.
+    if (drawn) presentAgain();
+  }
+
+  /** Shrink (if any) and present the last chain output again, from finalTex. */
+  function presentAgain() {
+    gl!.disable(gl!.STENCIL_TEST);
+    if (down) drawDown();
+    drawPass(presentPass, false);
+    gl!.flush();
   }
 
   /** The horizontal half of the downscale, always in full (the present pass is too). */
@@ -584,29 +596,34 @@ async function buildRenderer(
     if (partial) gl!.enable(gl!.STENCIL_TEST); else gl!.disable(gl!.STENCIL_TEST);
     for (const c of compiled) {
       if (c === presentPass && down) drawDown();
-      gl!.bindFramebuffer(gl!.FRAMEBUFFER, c.fbo);
-      const out = c.outputs[0];
-      gl!.viewport(0, 0, out ? out.w : canvas.width, out ? out.h : canvas.height);
-      gl!.useProgram(c.program);
-      if (partial) {
-        // The canvas is always drawn in full; it has no stencil buffer.
-        if (!c.fbo) gl!.disable(gl!.STENCIL_TEST);
-        else if (c.final) gl!.stencilFunc(gl!.EQUAL, REDRAW, 0xff);
-        else gl!.stencilFunc(gl!.NOTEQUAL, 0, 0xff);
-      }
-      let unit = 0;
-      c.inputs.forEach((inp) => {
-        if (inp.loc) {
-          gl!.activeTexture(gl!.TEXTURE0 + unit);
-          gl!.bindTexture(gl!.TEXTURE_2D, inp.tex.tex);
-          gl!.uniform1i(inp.loc, unit);
-          unit += 1;
-        }
-        if (inp.sizeLoc) gl!.uniform2f(inp.sizeLoc, inp.tex.w, inp.tex.h);
-      });
-      passUniforms(c);
-      gl!.drawArrays(gl!.TRIANGLES, 0, 3);
+      drawPass(c, partial);
     }
+  }
+
+  /** One pass into its framebuffer (or the canvas); `partial`: stencil-limited, as in drawPasses. */
+  function drawPass(c: CompiledPass, partial: boolean) {
+    gl!.bindFramebuffer(gl!.FRAMEBUFFER, c.fbo);
+    const out = c.outputs[0];
+    gl!.viewport(0, 0, out ? out.w : canvas.width, out ? out.h : canvas.height);
+    gl!.useProgram(c.program);
+    if (partial) {
+      // The canvas is always drawn in full; it has no stencil buffer.
+      if (!c.fbo) gl!.disable(gl!.STENCIL_TEST);
+      else if (c.final) gl!.stencilFunc(gl!.EQUAL, REDRAW, 0xff);
+      else gl!.stencilFunc(gl!.NOTEQUAL, 0, 0xff);
+    }
+    let unit = 0;
+    c.inputs.forEach((inp) => {
+      if (inp.loc) {
+        gl!.activeTexture(gl!.TEXTURE0 + unit);
+        gl!.bindTexture(gl!.TEXTURE_2D, inp.tex.tex);
+        gl!.uniform1i(inp.loc, unit);
+        unit += 1;
+      }
+      if (inp.sizeLoc) gl!.uniform2f(inp.sizeLoc, inp.tex.w, inp.tex.h);
+    });
+    passUniforms(c);
+    gl!.drawArrays(gl!.TRIANGLES, 0, 3);
   }
 
   /**
@@ -798,6 +815,7 @@ async function buildRenderer(
     }
 
     drawPasses(canReuse && reuse!.mark(videoTex.tex, prevTex!.tex, reach!));
+    drawn = true;
     prevValid = !frame;
 
     if (query) { gl!.endQuery(timerExt!.TIME_ELAPSED_EXT); pendingQueries.push(query); }
