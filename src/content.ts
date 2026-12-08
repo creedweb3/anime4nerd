@@ -1363,12 +1363,15 @@ const FILLS_VIEWPORT = 0.8;
 /**
  * Height the viewport may fall short of the screen and still count as filling it. On a MacBook with
  * a notch, fullscreen content sits below the notch, ~32-38 px short of screen.height; a browser
- * window that is not fullscreen loses far more to its toolbar (~80 px or more).
+ * window that is not fullscreen loses far more to its toolbar (~80 px or more). Only Macs have the
+ * notch: elsewhere a near-miss is more likely an app window with a thin title bar, so 2 px.
  */
-const SCREEN_SLACK_PX = 48;
+const SCREEN_SLACK_PX = /mac/i.test(navigator.platform) ? 48 : 2;
 
 /** postMessage key: a parent frame's content script telling a child frame it fills the fullscreen view. */
 const FRAME_FS_KEY = 'a4kFrameFs';
+/** postMessage key: a child frame that just loaded asking its parent for that word (see tellFrames). */
+const FRAME_FS_ASK = 'a4kFrameFsAsk';
 
 /** Set when the parent frame's content script says our <iframe> fills its fullscreen view. */
 let toldFull = false;
@@ -1415,8 +1418,13 @@ function tellFrames() {
 }
 
 function onFrameFsMessage(e: MessageEvent) {
-  if (stopped || window.parent === window || e.source !== window.parent) return;
-  const on = (e.data as Record<string, unknown> | null)?.[FRAME_FS_KEY];
+  if (stopped) return;
+  const data = e.data as Record<string, unknown> | null;
+  // A child frame loaded (e.g. the next episode in an iframe the page keeps fullscreen): answer it.
+  // Anyone may ask; the answer is only the word tellFrames sends anyway.
+  if (data?.[FRAME_FS_ASK] === true && e.source !== window) { tellFrames(); return; }
+  if (window.parent === window || e.source !== window.parent) return;
+  const on = data?.[FRAME_FS_KEY];
   if (typeof on !== 'boolean' || on === toldFull) return;
   toldFull = on;
   syncMenu(); // also passes the word on to our own filling iframes
@@ -1527,6 +1535,9 @@ if (!window.__a4kLoaded) {
   // ...or as word from the outer page's copy of this script (tellFrames), which also covers a
   // notch or page zoom that the screen-size test can miss.
   window.addEventListener('message', onFrameFsMessage);
+  if (window.parent !== window) {
+    try { window.parent.postMessage({ [FRAME_FS_ASK]: true }, '*'); } catch { /* detached */ }
+  }
   document.addEventListener('mousemove', () => menu.wake(), { passive: true });
   observer = new MutationObserver(onMutations);
   observer.observe(document.documentElement, { childList: true, subtree: true });

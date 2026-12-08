@@ -108,10 +108,6 @@ const CLIP_DEPTH = 4;
 const CLIP_SHARE = 0.25;
 
 /**
- * False for images nobody sees as a page: hidden (visibility, opacity 0) or cropped by a much
- * smaller box, as a video player's seek-preview sprite sheet (a big grid of thumbnails) is.
- */
-/**
  * True when the image is shown cut to another shape than its file (object-fit: cover, as cards do).
  * img.width / img.height are the content box, so padding and borders don't count. contain and
  * scale-down letterbox the whole picture, as single-page readers may: not cropped.
@@ -122,6 +118,10 @@ function cropped(img: HTMLImageElement, w: number, h: number): boolean {
   return !/contain|scale-down/.test(getComputedStyle(img).objectFit);
 }
 
+/**
+ * False for images nobody sees as a page: hidden (visibility, opacity 0) or cropped by a much
+ * smaller box, as a video player's seek-preview sprite sheet (a big grid of thumbnails) is.
+ */
 function shown(img: HTMLImageElement, r: DOMRect): boolean {
   if (img.checkVisibility && !img.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
   let el = img.parentElement;
@@ -174,7 +174,9 @@ export function startManga(getSettings: () => Settings, loadGpu: () => Promise<G
     }
   }, { rootMargin: LOOKAHEAD });
 
-  const settingsTag = () => chainKey(getSettings());
+  // Anti-alias only shrinks video to its size on screen; pages are never shrunk, so turning it
+  // on or off must not upscale every page again.
+  const settingsTag = () => chainKey({ ...getSettings(), antialias: true });
 
   // ---- detection -------------------------------------------------------------------------
 
