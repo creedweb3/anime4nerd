@@ -97,22 +97,38 @@ The standard Anime4K mpv mappings.
 
 Line effects append `Anime4K_Darken_HQ` and/or `Anime4K_Thin_HQ`.
 
+Passes that read the same inputs at the same size (the two halves of each 8-channel layer) run
+as one draw with several outputs (`fusePasses` in `src/mpv-hooks.ts`); the output is
+pixel-identical (`test/fuse-e2e.mjs`).
+
 ## Upscale factor
 
 The Anime4K networks are trained for exactly 2x, so larger factors chain extra
 `Upscale_CNN_x2_M` passes, one per doubling:
 
 - **auto** (default): 2x, or 4x when the video is shown at more than 2x its
-  source size in device pixels (e.g. 720p fullscreen on a 4K screen; on a
-  1440p screen 720p is exactly 2x, so it stays at 2x).
+  source size in device pixels (e.g. 480p fullscreen on a 1080p screen). For 480p shown
+  at 1080p, 4x shrunk to the screen was measured against 2x stretched to it,
+  on 11 anime frames: 4x kept lines as sharp as the original (edge 0.98-1.03),
+  2x was softer (0.88-0.93).
 - **2x, 4x, 8x**: manual. The renderer uses the largest factor at or
   below the choice whose output fits the GPU's texture limit
   (`MAX_TEXTURE_SIZE`), and steps down while the GPU cannot keep up (the
   load cap also runs in auto, without a note). The popup then shows e.g.
   `(4×) · 8× capped: GPU limit` or `GPU load`. A saved 16x or 32x (removed in
-  1.3.0) becomes 8x. In practice 8x is reachable
-  for 480p and smaller sources; above 4x the extra detail is mostly downscaled
-  away by the browser.
+  1.3.0) becomes 8x. In practice 8x is reachable for 480p and smaller sources.
+
+A video shown at about its own size (1080p on a 1080p screen) still runs 2x and
+is shrunk back. Running only the restore networks at the source size, as mpv
+does there, was tried and dropped: lines came out visibly softer.
+
+When the output is larger than the video's place on screen, the renderer
+shrinks it there itself (`setDisplaySize` in `src/gpu.ts`) rather than leaving
+it to the browser, whose 4-tap bilinear shrink turns thin diagonal lines into
+stair steps from 2x down. It uses a sharp cubic (B = 0, C = 1) with
+anti-ringing, in two separable passes; against a Lanczos shrink on 11 frames,
+edge error went from 3.91 (browser) to 1.23 (`test/antialias-e2e.mjs`,
+`test/antialias-score.py`).
 
 ## How it works
 

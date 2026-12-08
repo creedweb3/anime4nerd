@@ -140,6 +140,17 @@ test('uneven image widths on a manga-ish URL are not manga', () => {
 test('one tall image on a page without a chapter is not manga (posters, infographics)', () => {
   assert.equal(classifyPage({ images: [page(0, 900, 2400, 200, 800)], canvases: [], viewport, url: 'https://example.com/poster', hasChapter: false }).kind, null);
 });
+test('cropped banner cards under a "next episode" button are not manga', () => {
+  // Miruro's related-anime list: AniList banners shown cropped, one under another, on a watch page.
+  const banners = pages(4, (i) => ({ ...page(i, 1900, 400, 379, 534), top: 2658 + i * 104, cropped: true }));
+  const r = classifyPage({ images: banners, canvases: [], viewport, url: 'https://www.miruro.cx/watch/x/overgeared?ep=1', hasChapter: false, ui: { chapterNav: true, chapterList: false, counter: null } });
+  assert.equal(r.kind, null);
+});
+test('the same short slices shown whole are a webtoon', () => {
+  const slices = pages(4, (i) => ({ ...page(i, 1900, 400, 379, 534), top: i * 112 }));
+  const r = classifyPage({ images: slices, canvases: [], viewport, url: 'https://reader.example/x/episode-3', hasChapter: false, ui: { chapterNav: true, chapterList: false, counter: null } });
+  assert.equal(r.kind, 'images');
+});
 test('thumbnails and icons are ignored', () => {
   const thumbs = pages(20, (i) => page(i, 200, 300, (i % 5) * 220, 200));
   assert.equal(classifyPage({ images: thumbs, canvases: [], viewport, url: 'https://reader.example/x/chapter-1', hasChapter: true }).kind, null);
@@ -147,6 +158,14 @@ test('thumbnails and icons are ignored', () => {
 test('a canvas reader with a chapter is reported as unsupported', () => {
   const r = classifyPage({ images: [], canvases: [{ width: 1100, height: 1600, renderedWidth: 700 }], viewport, url: 'https://mangaplus.shueisha.co.jp/viewer/1', hasChapter: true });
   assert.equal(r.kind, 'canvas');
+});
+test('a video player with episode signals and a big canvas is not a canvas reader', () => {
+  // Subtitle renderers (JASSUB) and glow effects draw on a canvas the size of the video, next to "next episode".
+  const r = classifyPage({
+    images: [], canvases: [{ width: 1920, height: 1080, renderedWidth: 1200 }], viewport, url: 'https://anime.example/watch/one-piece?ep=1',
+    hasChapter: true, ui: { chapterNav: true, chapterList: true, counter: null }, hasVideo: true,
+  });
+  assert.equal(r.kind, null);
 });
 test('a canvas without manga signals is ignored (games, charts)', () => {
   const r = classifyPage({ images: [], canvases: [{ width: 1100, height: 1600, renderedWidth: 700 }], viewport, url: 'https://game.example/play', hasChapter: false });

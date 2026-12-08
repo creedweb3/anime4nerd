@@ -959,6 +959,9 @@ class VideoUpscaler {
     }
     c.style.width = `${pw}px`;
     c.style.height = `${ph}px`;
+    // The picture's size on screen in device pixels: the renderer shrinks to it itself (anti-aliasing).
+    const dpr = window.devicePixelRatio || 1;
+    this.renderer?.setDisplaySize(pw * dpr, ph * dpr);
     // object-fit: cover (or none) paints past the content box; clip the canvas to it like the video.
     // inset() order: top right bottom left.
     const clip = [-oy, ox + pw - bw, oy + ph - bh, -ox].map((n) => Math.max(0, n));
@@ -1357,9 +1360,74 @@ function composedContains(outer: Element, node: Node): boolean {
 /** Share of the viewport a video must cover to count as "the" video when the whole frame is fullscreen. */
 const FILLS_VIEWPORT = 0.8;
 
-/** True when this frame's viewport is the whole screen: the outer page fullscreened our iframe, or F11. */
+/**
+ * Height the viewport may fall short of the screen and still count as filling it. On a MacBook with
+ * a notch, fullscreen content sits below the notch, ~32-38 px short of screen.height; a browser
+ * window that is not fullscreen loses far more to its toolbar (~80 px or more). Only Macs have the
+ * notch: elsewhere a near-miss is more likely an app window with a thin title bar, so 2 px.
+ */
+const SCREEN_SLACK_PX = /mac/i.test(navigator.platform) ? 48 : 2;
+
+/** postMessage key: a parent frame's content script telling a child frame it fills the fullscreen view. */
+const FRAME_FS_KEY = 'a4kFrameFs';
+/** postMessage key: a child frame that just loaded asking its parent for that word (see tellFrames). */
+const FRAME_FS_ASK = 'a4kFrameFsAsk';
+
+/** Set when the parent frame's content script says our <iframe> fills its fullscreen view. */
+let toldFull = false;
+
+/**
+ * True when this frame's viewport is the whole screen: the outer page fullscreened our iframe, or
+ * F11. The parent's word comes first: it measures in its own viewport, which is the fullscreen
+ * area whatever the page zoom or a notch. The screen-size test is the fallback for a parent the
+ * extension doesn't run in; it misses zoomed-in pages (innerWidth shrinks, screen.width doesn't).
+ */
 function frameFillsScreen(): boolean {
-  return innerWidth >= screen.width - 2 && innerHeight >= screen.height - 2;
+  if (toldFull) return true;
+  return innerWidth >= screen.width - 2 && innerHeight >= screen.height - SCREEN_SLACK_PX;
+}
+
+/** Iframes of this document that fill its fullscreen view: they may show the menu over their video. */
+function fillingFrames(): HTMLIFrameElement[] {
+  const fs = document.fullscreenElement;
+  let frames: HTMLIFrameElement[];
+  if (fs) {
+    frames = fs instanceof HTMLIFrameElement ? [fs] : [...fs.querySelectorAll('iframe'), ...(fs.shadowRoot?.querySelectorAll('iframe') ?? [])];
+  } else if (frameFillsScreen()) {
+    frames = [...document.querySelectorAll('iframe')];
+  } else {
+    return [];
+  }
+  return frames.filter((f) => {
+    const r = f.getBoundingClientRect();
+    return r.width >= innerWidth * FILLS_VIEWPORT && r.height >= innerHeight * FILLS_VIEWPORT;
+  });
+}
+
+let toldFrames = new Set<HTMLIFrameElement>();
+
+/** Tells child frames whether they fill the fullscreen view (see frameFillsScreen). */
+function tellFrames() {
+  const now = new Set(fillingFrames());
+  const send = (f: HTMLIFrameElement, on: boolean) => {
+    try { f.contentWindow?.postMessage({ [FRAME_FS_KEY]: on }, '*'); } catch { /* frame gone */ }
+  };
+  for (const f of toldFrames) if (!now.has(f)) send(f, false);
+  for (const f of now) send(f, true); // every time: the frame may have reloaded since
+  toldFrames = now;
+}
+
+function onFrameFsMessage(e: MessageEvent) {
+  if (stopped) return;
+  const data = e.data as Record<string, unknown> | null;
+  // A child frame loaded (e.g. the next episode in an iframe the page keeps fullscreen): answer it.
+  // Anyone may ask; the answer is only the word tellFrames sends anyway.
+  if (data?.[FRAME_FS_ASK] === true && e.source !== window) { tellFrames(); return; }
+  if (window.parent === window || e.source !== window.parent) return;
+  const on = data?.[FRAME_FS_KEY];
+  if (typeof on !== 'boolean' || on === toldFull) return;
+  toldFull = on;
+  syncMenu(); // also passes the word on to our own filling iframes
 }
 
 /**
@@ -1405,6 +1473,7 @@ const menu = new FullscreenMenu(() => fullscreenTarget()?.u.info() ?? null, () =
 // Not offered in mode 'manga': its switch and presets would do nothing to a video there.
 function syncMenu() {
   if (stopped) return;
+  tellFrames();
   const videosOff = settings?.mode === 'manga';
   menu.mount(videosOff ? null : fullscreenTarget()?.container ?? null);
 }
@@ -1463,6 +1532,12 @@ if (!window.__a4kLoaded) {
   document.addEventListener('fullscreenchange', syncMenu);
   // An iframe whose outer page goes fullscreen, and F11, only show up as a resize.
   window.addEventListener('resize', syncMenu);
+  // ...or as word from the outer page's copy of this script (tellFrames), which also covers a
+  // notch or page zoom that the screen-size test can miss.
+  window.addEventListener('message', onFrameFsMessage);
+  if (window.parent !== window) {
+    try { window.parent.postMessage({ [FRAME_FS_ASK]: true }, '*'); } catch { /* detached */ }
+  }
   document.addEventListener('mousemove', () => menu.wake(), { passive: true });
   observer = new MutationObserver(onMutations);
   observer.observe(document.documentElement, { childList: true, subtree: true });

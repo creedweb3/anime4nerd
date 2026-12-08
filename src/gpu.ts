@@ -1,7 +1,7 @@
 // WebGL2 runner for Anime4K's mpv-format GLSL shader chains.
 // Loaded lazily by the content script via import(chrome.runtime.getURL('gpu.js')).
 
-import { buildFragmentSource } from './mpv-hooks';
+import { buildFragmentSource, fusePasses } from './mpv-hooks';
 import { chainKey, type Settings } from './settings';
 import {
   Anime4kRenderer, HOOK, RenderSource, RenderStats, SourceSizeChanged,
@@ -52,17 +52,100 @@ float hash12(vec2 p) {
  * are already colorful; grain adds noise to Y (and half as much to U, V) as VLC's grain does,
  * new every frame, sized in 8-bit code values (VLC's variance).
  */
-const PRESENT_FRAG = `#version 300 es
+/** Downscale filter: the B, C cubic family (B = 0, C = 0.5 is Catmull-Rom; 1/3, 1/3 is Mitchell). */
+let DOWN_B = 0;
+let DOWN_C = 1;
+/** Downscale anti-ringing, 0-1: how far the result is pulled into the range of the pixels under it. */
+let DOWN_AR = 1;
+/** Tests only: pick the cubic and anti-ringing for renderers built after this. */
+export function setDownFilter(b: number, c: number, ar = 0): void { DOWN_B = b; DOWN_C = c; DOWN_AR = ar; }
+
+/*
+ * Anti-aliased downscale to the size the video is shown at (setDisplaySize). Left to the browser,
+ * an upscale larger than the screen is shrunk with a 4-tap bilinear filter, which skips pixels
+ * once it shrinks by 2x or more: thin diagonal lines break into stair steps and shimmer. Here it
+ * is a sharp cubic (B = 0, C = 1) widened by the shrink ratio, so every source pixel counts, with
+ * anti-ringing as in mpv: each result is clamped to the range of the pixels under the kernel's
+ * positive core, which removes the halos a sharp kernel leaves. Two separable passes (downHFrag,
+ * then the vertical half inside the present pass). On 11 anime frames shrunk from Anime4K 2x
+ * (test/antialias-e2e.mjs, antialias-score.py), edge error against a Lanczos shrink: browser
+ * 3.91, Catmull-Rom 1.92, this 1.23, with ringing under 0.01 luma levels; Mitchell was softer
+ * than the browser.
+ */
+const cubicGlsl = () => `
+const float B = ${DOWN_B.toFixed(4)}, C = ${DOWN_C.toFixed(4)}, AR = ${DOWN_AR.toFixed(4)};
+float cubic(float x) {
+  x = abs(x);
+  if (x < 1.0) return ((12.0 - 9.0 * B - 6.0 * C) * x * x * x + (-18.0 + 12.0 * B + 6.0 * C) * x * x + (6.0 - 2.0 * B)) / 6.0;
+  if (x < 2.0) return ((-B - 6.0 * C) * x * x * x + (6.0 * B + 30.0 * C) * x * x + (-12.0 * B - 48.0 * C) * x + (8.0 * B + 24.0 * C)) / 6.0;
+  return 0.0;
+}`;
+
+/** Horizontal half: FRAME (chain output) to (display width x chain height). Rows are not flipped. */
+const downHFrag = () => `#version 300 es
+precision highp float;
+out vec4 fragColor;
+uniform sampler2D FRAME_raw;
+uniform vec2 FRAME_size;
+uniform float u_ratio; // source pixels per output pixel, > 1
+${cubicGlsl()}
+void main() {
+  float cx = gl_FragCoord.x * u_ratio; // centre of this output pixel, in source pixels
+  int lo = int(floor(cx - 2.0 * u_ratio));
+  int hi = int(ceil(cx + 2.0 * u_ratio));
+  int y = int(gl_FragCoord.y);
+  int maxX = int(FRAME_size.x) - 1;
+  vec4 sum = vec4(0.0);
+  float wsum = 0.0;
+  vec4 mn = vec4(1e9), mx = vec4(-1e9); // range of the pixels under the kernel's positive core
+  for (int i = lo; i <= hi; i++) {
+    float t = (float(i) + 0.5 - cx) / u_ratio;
+    vec4 p = texelFetch(FRAME_raw, ivec2(clamp(i, 0, maxX), y), 0);
+    float w = cubic(t);
+    sum += w * p;
+    wsum += w;
+    if (abs(t) < 1.0) { mn = min(mn, p); mx = max(mx, p); }
+  }
+  vec4 r = sum / wsum;
+  fragColor = mix(r, clamp(r, mn, mx), AR);
+}`;
+
+const presentFrag = () => `#version 300 es
 precision highp float;
 in vec2 v_uv;
 out vec4 fragColor;
 uniform sampler2D FRAME_raw;
+uniform vec2 FRAME_size;
 uniform bool u_color;
+uniform bool u_down; // FRAME is downHFrag's output: finish the downscale vertically
+uniform float u_dstH; // canvas height, for u_down
 uniform float u_bri, u_con, u_sat, u_invGamma, u_vib, u_warm, u_mag, u_grainSd, u_seed;
 uniform vec2 u_hue; // cos, sin
 ${HASH_GLSL}
+${cubicGlsl()}
+vec3 downV() {
+  float ratio = FRAME_size.y / u_dstH;
+  float cy = (u_dstH - gl_FragCoord.y) * ratio; // textures are stored top row first
+  int lo = int(floor(cy - 2.0 * ratio));
+  int hi = int(ceil(cy + 2.0 * ratio));
+  int x = int(gl_FragCoord.x);
+  int maxY = int(FRAME_size.y) - 1;
+  vec3 sum = vec3(0.0);
+  float wsum = 0.0;
+  vec3 mn = vec3(1e9), mx = vec3(-1e9);
+  for (int i = lo; i <= hi; i++) {
+    float t = (float(i) + 0.5 - cy) / ratio;
+    vec3 p = texelFetch(FRAME_raw, ivec2(x, clamp(i, 0, maxY)), 0).rgb;
+    float w = cubic(t);
+    sum += w * p;
+    wsum += w;
+    if (abs(t) < 1.0) { mn = min(mn, p); mx = max(mx, p); }
+  }
+  vec3 r = sum / wsum;
+  return clamp(mix(r, clamp(r, mn, mx), AR), 0.0, 1.0);
+}
 void main() {
-  vec3 c = texture(FRAME_raw, vec2(v_uv.x, 1.0 - v_uv.y)).rgb;
+  vec3 c = u_down ? downV() : texture(FRAME_raw, vec2(v_uv.x, 1.0 - v_uv.y)).rgb;
   if (u_color) {
     c += vec3(u_warm + 0.5 * u_mag, -u_mag, -u_warm + 0.5 * u_mag);
     float y = clamp(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
@@ -182,7 +265,7 @@ interface CompiledPass {
   desc: string;
   program: WebGLProgram;
   inputs: (PassInput & { loc: WebGLUniformLocation | null; sizeLoc: WebGLUniformLocation | null })[];
-  output: Tex | null; // null: the canvas
+  outputs: Tex[]; // empty: the canvas; several: a fused pass (same size)
   final: boolean; // writes the texture the canvas is drawn from
   fbo: WebGLFramebuffer | null;
 }
@@ -200,8 +283,16 @@ function compile(gl: WebGL2RenderingContext, type: number, src: string, label: s
 }
 
 let frameReuse = true;
+
+let antialiasOn = true;
+/** Tests only: turn the shrink to the shown size (setDisplaySize) off for every renderer, whatever the setting. */
+export function setAntialias(on: boolean): void { antialiasOn = on; }
 /** Redraw only what changed since the last frame (gpu-reuse.ts); off only to compare (tests). */
 export function setFrameReuse(on: boolean): void { frameReuse = on; }
+
+let passFusion = true;
+/** Run passes that read the same inputs as one draw with several outputs (fusePasses); off only to compare (tests). */
+export function setPassFusion(on: boolean): void { passFusion = on; }
 
 /**
  * colorOnly: no Anime4K; the frame at its own size with only the color controls (a video that is
@@ -303,7 +394,7 @@ async function buildRenderer(
   // --- build pass list ------------------------------------------------------
   // Pass outputs share textures once nothing reads them any more (see poolTextures): a long
   // chain needs a handful of textures per size instead of one per pass.
-  const plan = planChain(passes, w, h, scale);
+  const plan = planChain(passFusion ? fusePasses(passes) : passes, w, h, scale);
   const { slotOf, slots } = poolTextures(plan, !!reuse);
   // With deband, the chain reads the debanded frame in place of the video frame (texture 0).
   const debandTex = opts.deband ? makeTex(w, h, true) : null;
@@ -314,15 +405,17 @@ async function buildRenderer(
   const vs = compile(gl, gl.VERTEX_SHADER, VERT, 'vertex');
   const pendingPrograms: { prog: WebGLProgram; fs: WebGLShader; label: string }[] = [];
 
-  function addPass(desc: string, src: string, inputs: PassInput[], out: Tex | null): CompiledPass {
+  function addPass(desc: string, src: string, inputs: PassInput[], outs: Tex[]): CompiledPass {
     const { prog, fs } = startProgram(gl!, vs, src);
     pendingPrograms.push({ prog, fs, label: desc });
     let fbo: WebGLFramebuffer | null = null;
-    if (out) {
-      const stencil = reuse?.stencilFor(out.w, out.h);
+    if (outs.length) {
+      const stencil = reuse?.stencilFor(outs[0].w, outs[0].h);
       fbo = gl!.createFramebuffer()!;
       gl!.bindFramebuffer(gl!.FRAMEBUFFER, fbo);
-      gl!.framebufferTexture2D(gl!.FRAMEBUFFER, gl!.COLOR_ATTACHMENT0, gl!.TEXTURE_2D, out.tex, 0);
+      outs.forEach((o, k) => gl!.framebufferTexture2D(gl!.FRAMEBUFFER, gl!.COLOR_ATTACHMENT0 + k, gl!.TEXTURE_2D, o.tex, 0));
+      // Draw buffers are framebuffer state: set once here, kept for every later bind.
+      if (outs.length > 1) gl!.drawBuffers(outs.map((_, k) => gl!.COLOR_ATTACHMENT0 + k));
       if (stencil) gl!.framebufferRenderbuffer(gl!.FRAMEBUFFER, gl!.STENCIL_ATTACHMENT, gl!.RENDERBUFFER, stencil);
       if (gl!.checkFramebufferStatus(gl!.FRAMEBUFFER) !== gl!.FRAMEBUFFER_COMPLETE) {
         throw new Error('This GPU cannot render to half-float textures.');
@@ -330,17 +423,17 @@ async function buildRenderer(
     }
     // Uniform locations are resolved after linking completes (see below).
     const c: CompiledPass = {
-      desc, program: prog, output: out, fbo, final: false,
+      desc, program: prog, outputs: outs, fbo, final: false,
       inputs: inputs.map((i) => ({ ...i, loc: null, sizeLoc: null })),
     };
     compiled.push(c);
     return c;
   }
 
-  const debandPass = debandTex ? addPass('deband', DEBAND_FRAG, [{ name: 'SRC', tex: videoTex }], debandTex) : null;
+  const debandPass = debandTex ? addPass('deband', DEBAND_FRAG, [{ name: 'SRC', tex: videoTex }], [debandTex]) : null;
   for (const s of plan.steps) {
     const inputs = s.inputs.map((inp): PassInput => ({ name: inp.name, tex: texOf(inp.ref) }));
-    addPass(s.pass.desc, buildFragmentSource(s.pass, HOOK), inputs, texOf(s.out)).final = s.out === plan.final;
+    addPass(s.pass.desc, buildFragmentSource(s.pass, HOOK), inputs, s.outs.map(texOf)).final = s.outs.includes(plan.final);
   }
 
   const finalSize = plan.sizes[plan.final];
@@ -359,7 +452,9 @@ async function buildRenderer(
     canvas.width = bufW;
     canvas.height = bufH;
   }
-  const presentPass = addPass('present', PRESENT_FRAG, [{ name: 'FRAME', tex: texOf(plan.final) }], null);
+  const presentPass = addPass('present', presentFrag(), [{ name: 'FRAME', tex: texOf(plan.final) }], []);
+  const downH = startProgram(gl, vs, downHFrag());
+  pendingPrograms.push({ ...downH, label: 'downscale' });
 
   await finishPrograms(gl, pendingPrograms, () => destroyed);
   gl.deleteShader(vs);
@@ -376,6 +471,12 @@ async function buildRenderer(
     sat: uni(presentPass, 'u_sat'), invGamma: uni(presentPass, 'u_invGamma'), vib: uni(presentPass, 'u_vib'),
     warm: uni(presentPass, 'u_warm'), mag: uni(presentPass, 'u_mag'), grainSd: uni(presentPass, 'u_grainSd'),
     seed: uni(presentPass, 'u_seed'), hue: uni(presentPass, 'u_hue'),
+    down: uni(presentPass, 'u_down'), dstH: uni(presentPass, 'u_dstH'),
+  };
+  const downU = {
+    frame: gl.getUniformLocation(downH.prog, 'FRAME_raw'),
+    size: gl.getUniformLocation(downH.prog, 'FRAME_size'),
+    ratio: gl.getUniformLocation(downH.prog, 'u_ratio'),
   };
   const debandU = debandPass ? uni(debandPass, 'u_threshold') : null;
   let color: ColorValues | null = null;
@@ -385,6 +486,8 @@ async function buildRenderer(
   function passUniforms(c: CompiledPass) {
     if (c === debandPass) gl!.uniform1f(debandU, debandStrength);
     if (c !== presentPass) return;
+    gl!.uniform1i(presentU.down, down ? 1 : 0);
+    gl!.uniform1f(presentU.dstH, canvas.height);
     gl!.uniform1i(presentU.color, color ? 1 : 0);
     if (!color) return;
     const hue = (color.hue * Math.PI) / 180;
@@ -416,32 +519,111 @@ async function buildRenderer(
     if (units > texUnitsAvail) throw new Error(`Pass "${c.desc}" needs ${units} textures; GPU allows ${texUnitsAvail}.`);
   }
 
+  // --- anti-aliased downscale to the shown size (setDisplaySize) ---------------------------
+  const antialias = antialiasOn && settings.antialias !== false;
+  const finalTex = texOf(plan.final);
+  let drawn = false; // finalTex holds a frame: a resize can present it again (setDisplaySize)
+  const presentInput = presentPass.inputs.find((inp) => inp.name === 'FRAME')!;
+  /** The horizontal half's output (display width x chain height); null = present samples the chain output directly. */
+  let down: { tex: Tex; fbo: WebGLFramebuffer } | null = null;
+
+  function freeDown() {
+    if (!down) return;
+    gl!.deleteFramebuffer(down.fbo);
+    gl!.deleteTexture(down.tex.tex);
+    textureBytes -= down.tex.w * down.tex.h * 8;
+    down = null;
+  }
+
+  /**
+   * The size the video is shown at, in device pixels. With anti-aliasing on, the canvas takes
+   * that size (never more than the chain output) and the chain output is shrunk into it here,
+   * instead of by the browser. Shrinking only one way (a capped buffer) keeps the plain path.
+   */
+  function setDisplaySize(dw: number, dh: number) {
+    if (!antialias || destroyed || gl!.isContextLost() || !(dw > 0 && dh > 0)) return;
+    const tw = Math.min(finalSize.w, Math.max(1, Math.round(dw))); // a sliver under half a pixel is still 1, never 0
+    const th = Math.min(finalSize.h, Math.max(1, Math.round(dh)));
+    if (tw === canvas.width && th === canvas.height && (down !== null) === (tw < finalSize.w && th < finalSize.h)) return;
+    canvas.width = tw;
+    canvas.height = th;
+    const { drawingBufferWidth: bw, drawingBufferHeight: bh } = gl!;
+    if (bw < canvas.width || bh < canvas.height) { canvas.width = bw; canvas.height = bh; }
+    freeDown();
+    if (canvas.width < finalSize.w && canvas.height < finalSize.h) {
+      const tex = gl!.createTexture()!;
+      gl!.bindTexture(gl!.TEXTURE_2D, tex);
+      gl!.texStorage2D(gl!.TEXTURE_2D, 1, gl!.RGBA16F, canvas.width, finalSize.h);
+      gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_MIN_FILTER, gl!.NEAREST);
+      gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_MAG_FILTER, gl!.NEAREST);
+      const fbo = gl!.createFramebuffer()!;
+      gl!.bindFramebuffer(gl!.FRAMEBUFFER, fbo);
+      gl!.framebufferTexture2D(gl!.FRAMEBUFFER, gl!.COLOR_ATTACHMENT0, gl!.TEXTURE_2D, tex, 0);
+      down = { tex: { tex, w: canvas.width, h: finalSize.h }, fbo };
+      textureBytes += canvas.width * finalSize.h * 8;
+    }
+    presentInput.tex = down ? down.tex : finalTex;
+    // Sizing the canvas cleared it (opaque black), and a paused video sends no frame to redraw it:
+    // present the last chain output again at the new size. The chain itself is not run.
+    if (drawn) presentAgain();
+  }
+
+  /** Shrink (if any) and present the last chain output again, from finalTex. */
+  function presentAgain() {
+    gl!.disable(gl!.STENCIL_TEST);
+    if (down) drawDown();
+    drawPass(presentPass, false);
+    gl!.flush();
+  }
+
+  /** The horizontal half of the downscale, always in full (the present pass is too). */
+  function drawDown() {
+    const d = down!;
+    gl!.disable(gl!.STENCIL_TEST);
+    gl!.bindFramebuffer(gl!.FRAMEBUFFER, d.fbo);
+    gl!.viewport(0, 0, d.tex.w, d.tex.h);
+    gl!.useProgram(downH.prog);
+    gl!.activeTexture(gl!.TEXTURE0);
+    gl!.bindTexture(gl!.TEXTURE_2D, finalTex.tex);
+    gl!.uniform1i(downU.frame, 0);
+    gl!.uniform2f(downU.size, finalTex.w, finalTex.h);
+    gl!.uniform1f(downU.ratio, finalTex.w / d.tex.w);
+    gl!.drawArrays(gl!.TRIANGLES, 0, 3);
+  }
+
   /** Runs every pass; `partial`: only where the stencil buffers are marked (see gpu-reuse.ts). */
   function drawPasses(partial: boolean) {
     if (partial) gl!.enable(gl!.STENCIL_TEST); else gl!.disable(gl!.STENCIL_TEST);
     for (const c of compiled) {
-      gl!.bindFramebuffer(gl!.FRAMEBUFFER, c.fbo);
-      gl!.viewport(0, 0, c.output ? c.output.w : canvas.width, c.output ? c.output.h : canvas.height);
-      gl!.useProgram(c.program);
-      if (partial) {
-        // The canvas is always drawn in full; it has no stencil buffer.
-        if (!c.fbo) gl!.disable(gl!.STENCIL_TEST);
-        else if (c.final) gl!.stencilFunc(gl!.EQUAL, REDRAW, 0xff);
-        else gl!.stencilFunc(gl!.NOTEQUAL, 0, 0xff);
-      }
-      let unit = 0;
-      c.inputs.forEach((inp) => {
-        if (inp.loc) {
-          gl!.activeTexture(gl!.TEXTURE0 + unit);
-          gl!.bindTexture(gl!.TEXTURE_2D, inp.tex.tex);
-          gl!.uniform1i(inp.loc, unit);
-          unit += 1;
-        }
-        if (inp.sizeLoc) gl!.uniform2f(inp.sizeLoc, inp.tex.w, inp.tex.h);
-      });
-      passUniforms(c);
-      gl!.drawArrays(gl!.TRIANGLES, 0, 3);
+      if (c === presentPass && down) drawDown();
+      drawPass(c, partial);
     }
+  }
+
+  /** One pass into its framebuffer (or the canvas); `partial`: stencil-limited, as in drawPasses. */
+  function drawPass(c: CompiledPass, partial: boolean) {
+    gl!.bindFramebuffer(gl!.FRAMEBUFFER, c.fbo);
+    const out = c.outputs[0];
+    gl!.viewport(0, 0, out ? out.w : canvas.width, out ? out.h : canvas.height);
+    gl!.useProgram(c.program);
+    if (partial) {
+      // The canvas is always drawn in full; it has no stencil buffer.
+      if (!c.fbo) gl!.disable(gl!.STENCIL_TEST);
+      else if (c.final) gl!.stencilFunc(gl!.EQUAL, REDRAW, 0xff);
+      else gl!.stencilFunc(gl!.NOTEQUAL, 0, 0xff);
+    }
+    let unit = 0;
+    c.inputs.forEach((inp) => {
+      if (inp.loc) {
+        gl!.activeTexture(gl!.TEXTURE0 + unit);
+        gl!.bindTexture(gl!.TEXTURE_2D, inp.tex.tex);
+        gl!.uniform1i(inp.loc, unit);
+        unit += 1;
+      }
+      if (inp.sizeLoc) gl!.uniform2f(inp.sizeLoc, inp.tex.w, inp.tex.h);
+    });
+    passUniforms(c);
+    gl!.drawArrays(gl!.TRIANGLES, 0, 3);
   }
 
   /**
@@ -587,6 +769,8 @@ async function buildRenderer(
     reuse?.destroy();
     canvas.removeEventListener('webglcontextlost', onLost);
     for (const c of compiled) { gl!.deleteProgram(c.program); if (c.fbo) gl!.deleteFramebuffer(c.fbo); }
+    freeDown();
+    gl!.deleteProgram(downH.prog);
     for (const t of allTex) gl!.deleteTexture(t.tex);
     gl!.deleteVertexArray(vao);
     const lose = gl!.getExtension('WEBGL_lose_context');
@@ -631,6 +815,7 @@ async function buildRenderer(
     }
 
     drawPasses(canReuse && reuse!.mark(videoTex.tex, prevTex!.tex, reach!));
+    drawn = true;
     prevValid = !frame;
 
     if (query) { gl!.endQuery(timerExt!.TIME_ELAPSED_EXT); pendingQueries.push(query); }
@@ -652,5 +837,5 @@ async function buildRenderer(
     if (strength !== debandStrength) { debandStrength = strength; prevValid = false; }
   }
 
-  return { render, busy, destroy, stats, setColor };
+  return { render, busy, destroy, stats, setColor, setDisplaySize };
 }
