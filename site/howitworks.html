@@ -58,7 +58,7 @@
 
 <main class="wrap hw" id="how">
   <section class="hw-hero">
-    <div class="phead"><span>how it works · in depth · v1.3.1</span></div>
+    <div class="phead"><span>how it works · in depth · v1.4.0</span></div>
     <h1><span>Under</span><span class="o">the hood.</span></h1>
     <p class="lede"><strong>Anime4Nerd runs bloc97's Anime4K neural shaders on your GPU, inside the browser, once for every video frame.</strong> Nothing is uploaded and no server is involved: the page's own video is read, sharpened and enlarged on your graphics card, and drawn back over the player. This page explains each step, what the settings change, and where the limits are.</p>
     <nav class="hw-jump" aria-label="On this page">
@@ -113,21 +113,22 @@
         <p>Anime4K ships as mpv "user shaders": GLSL files whose comments say which texture each pass reads, what size it writes and when it runs. Anime4Nerd parses that format, works out every pass's size for your video, and compiles all the programs in parallel. The first start compiles about 40 large shaders, which takes 5–10 seconds once; after that the browser caches them.</p>
         <h3>The passes</h3>
         <p><strong>Restore</strong> is a small neural network that repairs blur and compression damage on line art. <strong>Upscale ×2</strong> is a second network that doubles width and height, predicting the new pixels instead of stretching the old ones. Optional <strong>line effects</strong> darken or thin outlines. <strong>Clamp highlights</strong> (Anime4K's de-ring) records the source's local brightest values first, and runs last: it clamps the result to them, removing the bright halos the networks can leave around edges.</p>
+        <p>mpv's format lets a pass write one texture, so Anime4K splits each wide network layer into two passes that read the same inputs. Since 1.4.0 Anime4Nerd runs such pairs as <strong>one draw</strong> that writes both textures at once: the same math and the same output, pixel for pixel, with fewer reads (4–18% less GPU time at 1080p to 4K).</p>
       </div>
       <div class="table-wrap">
         <table>
-        <thead><tr><th>Preset</th><th>Shader chain</th><th>Passes</th></tr></thead>
+        <thead><tr><th>Preset</th><th>Shader chain</th><th>Passes</th><th>Draws</th></tr></thead>
         <tbody>
-        <tr><td>Mode A</td><td>Clamp → Restore VL → Upscale ×2 VL</td><td>39</td></tr>
-        <tr><td>Mode B</td><td>Clamp → Restore Soft VL → Upscale ×2 VL</td><td>39</td></tr>
-        <tr><td>Mode C</td><td>Clamp → Upscale + Denoise ×2 VL</td><td>22</td></tr>
-        <tr><td>A+A</td><td>Mode A → Restore M</td><td>47</td></tr>
-        <tr><td>B+B</td><td>Mode B → Restore Soft M</td><td>47</td></tr>
-        <tr><td>C+A</td><td>Mode C → Restore M</td><td>30</td></tr>
+        <tr><td>Mode A</td><td>Clamp → Restore VL → Upscale ×2 VL</td><td>39</td><td>22</td></tr>
+        <tr><td>Mode B</td><td>Clamp → Restore Soft VL → Upscale ×2 VL</td><td>39</td><td>22</td></tr>
+        <tr><td>Mode C</td><td>Clamp → Upscale + Denoise ×2 VL</td><td>22</td><td>13</td></tr>
+        <tr><td>A+A</td><td>Mode A → Restore M</td><td>47</td><td>30</td></tr>
+        <tr><td>B+B</td><td>Mode B → Restore Soft M</td><td>47</td><td>30</td></tr>
+        <tr><td>C+A</td><td>Mode C → Restore M</td><td>30</td><td>21</td></tr>
         </tbody>
         </table>
       </div>
-      <p class="credit">The standard Anime4K mpv mappings. Pass counts at 2× without line effects, including the final colour pass; deband adds one more.</p>
+      <p class="credit">The standard Anime4K mpv mappings. Counts at 2× without line effects, including the final colour pass; deband adds one more, and anti-alias one more when the picture is shrunk.</p>
     </div>
   </section>
 
@@ -141,7 +142,8 @@
       <div class="panel">
         <dl class="kv">
           <div><dt>auto (default)</dt><dd>2×, or 4× when the video is shown at more than twice its source size in screen pixels, for example 720p fullscreen on a 4K screen. (On a 1440p screen, 720p is exactly 2×, so it stays at 2×.)</dd></div>
-          <div><dt>2×, 4×, 8×</dt><dd>each doubling past 2× adds one more upscale step (9 passes). Above 4× the extra detail is mostly scaled back down by the browser, so 8× pays off only for small sources (480p and below).</dd></div>
+          <div><dt>2×, 4×, 8×</dt><dd>each doubling past 2× adds one more upscale step (9 passes). Above 4× the extra detail is mostly scaled back down to the player's size, so 8× pays off only for small sources (480p and below).</dd></div>
+          <div><dt>Anti-alias (on)</dt><dd>new in 1.4.0. When the upscaled picture is bigger than the player on screen (1080p at 2× on a 1080p screen), Anime4Nerd shrinks it to the shown size itself with a sharp cubic filter. The browser's own shrink skips pixels from 2× down, so thin diagonal lines broke into stair steps and shimmered. Switch it off under effects to compare.</dd></div>
           <div><dt>Honest caps</dt><dd>the renderer uses the largest factor at or below your choice whose output fits the GPU's texture limit (the largest image your graphics card can hold). The only other thing that lowers it is the GPU-load cap below. When a manual choice is capped, the popup says why, for example <code>8× capped: GPU limit</code>.</dd></div>
         </dl>
       </div>
@@ -240,16 +242,16 @@ V' = S·(V cos h − U sin h)</code>
       </div>
       <div class="table-wrap">
         <table>
-        <thead><tr><th>Preset</th><th>Passes</th><th>GPU per frame</th></tr></thead>
+        <thead><tr><th>Preset</th><th>Draws</th><th>GPU per frame</th></tr></thead>
         <tbody>
-        <tr><td>Mode A</td><td>39</td><td>15.1 ms</td></tr>
-        <tr><td>A+A</td><td>47</td><td>23.7 ms</td></tr>
-        <tr><td>Mode C</td><td>22</td><td>13.2 ms</td></tr>
-        <tr><td>C+A</td><td>30</td><td>15.8 ms</td></tr>
+        <tr><td>Mode A</td><td>22</td><td>15.1 ms</td></tr>
+        <tr><td>A+A</td><td>30</td><td>23.7 ms</td></tr>
+        <tr><td>Mode C</td><td>13</td><td>13.2 ms</td></tr>
+        <tr><td>C+A</td><td>21</td><td>15.8 ms</td></tr>
         </tbody>
         </table>
       </div>
-      <p class="credit">RTX 2060, 1080p source to 4K, Chromium, every frame drawn in full (measured before frame reuse, so a worst case today). A 24 fps video allows 41.7 ms per frame, so Mode A uses about 36% of this GPU and A+A about 57%.</p>
+      <p class="credit">RTX 2060, 1080p source to 4K, Chromium, every frame drawn in full (measured before frame reuse and fused draws, so a worst case today). A 24 fps video allows 41.7 ms per frame, so Mode A uses about 36% of this GPU and A+A about 57%.</p>
     </div>
   </section>
 
@@ -274,7 +276,7 @@ V' = S·(V cos h − U sin h)</code>
 </main>
 
 <footer class="wrap">
-  <span>anime4nerd · v1.3.1 · mit</span>
+  <span>anime4nerd · v1.4.0 · mit</span>
   <span><a href="report">report a bug</a> · <a href="privacy">privacy</a> · <a href="./#credits">credits</a> · <a href="https://github.com/creedweb3/anime4nerd" rel="noopener">github</a></span>
 </footer>
 <script src="assets/tickets.js"></script>
