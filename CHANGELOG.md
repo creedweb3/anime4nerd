@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.4.0 (2026-12-08)
+
+### Added
+- Anti-alias: when the upscaled picture is bigger than the player on screen
+  (a 1080p episode at 2x shown on a 1080p screen), the extension now shrinks
+  it to the shown size itself with a sharp cubic filter, instead of leaving it
+  to the browser's bilinear shrink, which broke thin diagonal lines into
+  stair steps that shimmered. On by default; an "anti-alias" switch in the
+  popup and the fullscreen menu turns it off.
+
+### Changed
+- Faster upscaling: Anime4K passes that read the same inputs now run as one
+  GPU draw (mode A goes from 39 to 22 passes, C from 22 to 13), 4-18% less
+  GPU time at 1080p to 4K with pixel-identical output.
+- The fullscreen menu's effect buttons stay on one line, the same height as
+  the other buttons.
+
+### Fixed
+- The fullscreen menu did not show for some users, mostly on Macs: the notch
+  makes the fullscreen window shorter than the screen, and a player frame
+  that the outer page put in fullscreen did not know it was fullscreen. It
+  now shows in both cases, also after the player frame reloads (next
+  episode).
+- Anime pages no longer show the manga card ("pages drawn on a canvas", or
+  banner cards under a "next episode" button counted as stacked pages).
+  Cropped cards and canvases on pages with a video player are no longer
+  taken for manga pages.
+- The picture no longer goes black when the player is resized while the
+  video is paused (theater mode, window resize, zoom).
+- Toggling anti-alias no longer upscales manga pages again.
+
 ## 1.3.1 (2026-11-25)
 
 ### Fixed

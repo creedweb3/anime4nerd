@@ -89,7 +89,7 @@ would make that file differ from a reviewer's build.
 **Notes to reviewer (paste into the AMO field; AMO allows at most 3000 characters):**
 
 ```text
-Anime4Nerd 1.3.1 runs bloc97's Anime4K shaders (MIT, unchanged) over web <video> and manga reader page images with WebGL2. No remote code, no analytics, no accounts. Source attached; also https://github.com/creedweb3/anime4nerd. Full reviewer notes: docs/AMO_LISTING.md in the source archive.
+Anime4Nerd 1.4.0 runs bloc97's Anime4K shaders (MIT, unchanged) over web <video> and manga reader page images with WebGL2. No remote code, no analytics, no accounts. Source attached; also https://github.com/creedweb3/anime4nerd. Full reviewer notes: docs/AMO_LISTING.md in the source archive.
 
 BUILD (Node 24, npm 11; any OS)
   npm ci
@@ -98,11 +98,11 @@ Output is dist-firefox/, identical file for file to the uploaded zip:
   unzip "Anime4Nerd firefox.zip" -d uploaded && diff -r uploaded dist-firefox
 esbuild bundles and minifies src/*.ts; .glsl shaders are bundled as text into gpu.js. Firefox manifest changes are in firefoxManifest() in build.mjs.
 
-NEW IN 1.3.1 (no new permissions)
-- Content scripts set match_origin_as_fallback, so they also run in blob:/data: player frames.
-- The video scan also reads closed shadow roots (element.openOrClosedShadowRoot).
-- If the user has withheld site access, the popup names the host and its "allow" button calls permissions.request for hosts already in host_permissions, on the user's click only. permissions.onAdded then injects the content scripts into open tabs.
-- 8x fix: the final pass scales into the canvas size the browser actually gives.
+NEW IN 1.4.0 (no new permissions, no new network requests)
+- Anime4K passes with the same inputs run as one WebGL2 draw with several outputs (fusePasses, src/mpv-hooks.ts); math unchanged.
+- Anti-alias: the final pass shrinks the output to the shown size (setDisplaySize, src/gpu.ts); a popup switch turns it off.
+- Fullscreen menu: a page and its player iframe share fullscreen state via window.postMessage ({a4kFrameFs}); a child accepts it only from window.parent.
+- Manga detection ignores cropped images and canvases on pages with a video player.
 Validator warning "dom.openOrClosedShadowRoot is not supported": a Chromium-only fallback. Firefox takes element.openOrClosedShadowRoot first, so that call never runs in Firefox.
 
 INNERHTML (the validator's 5 warnings)
