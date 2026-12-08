@@ -110,8 +110,9 @@ button:active { filter: brightness(1.25); }
 .opt { flex: 1; border: 1px solid #3a3a3a; background: transparent; color: #8d8d8d; padding: 3px 0; font-size: 11px; text-align: center; }
 .opt:hover { color: #e4e4e4; }
 .opt[aria-checked="true"] { background: #fff; border-color: #fff; color: #000; }
-.effect::before { content: "+ "; }
-.effect[aria-checked="true"]::before { content: "✓ "; }
+/* One line, like the presets above: on shows white as they do. A "+ " / "✓ " prefix made
+   "darken lines" too wide for a third of the panel, so it wrapped and its row grew taller. */
+.effect { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Folder tabs joined to a bordered box, as the popup's .c-tabs over its panels. The tab behind is
    see-through, so it takes the menu's own background. */
 .fold { display: grid; }
@@ -354,10 +355,10 @@ export class FullscreenMenu {
     return true;
   }
 
-  /** Darken / thin lines on-off switches, as in the popup. */
+  /** Darken lines / thin lines / anti-alias on-off switches, as in the popup, on the presets' grid. */
   private effects(): HTMLElement {
     const row = document.createElement('div');
-    row.className = 'row';
+    row.className = 'grid';
     for (const [field, text] of [['darkenLines', 'darken lines'], ['thinLines', 'thin lines'], ['antialias', 'anti-alias']] as const) {
       const b = document.createElement('button');
       b.type = 'button';
