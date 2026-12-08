@@ -26,6 +26,10 @@ const SCAN_MS = 1500;
 /** Measuring stops after this many images or canvases: no reader has more, and huge pages stay cheap. */
 const MAX_IMAGES = 600;
 const MAX_CANVASES = 50;
+/** How far the shown shape may differ from the file's (rounding, borders) before an image counts as cropped. */
+const SHAPE_SLACK = 0.08;
+/** A <video> or <iframe> this wide is a player (as wide as a manga page must be on screen, manga-detect MIN_RENDERED_W). */
+const PLAYER_MIN_W = 360;
 /** Reader-control scan limits: links/buttons, selects, and text nodes looked at for a "62 / 73" counter. */
 const MAX_CONTROLS = 500;
 const MAX_SELECTS = 20;
@@ -107,6 +111,17 @@ const CLIP_SHARE = 0.25;
  * False for images nobody sees as a page: hidden (visibility, opacity 0) or cropped by a much
  * smaller box, as a video player's seek-preview sprite sheet (a big grid of thumbnails) is.
  */
+/**
+ * True when the image is shown cut to another shape than its file (object-fit: cover, as cards do).
+ * img.width / img.height are the content box, so padding and borders don't count. contain and
+ * scale-down letterbox the whole picture, as single-page readers may: not cropped.
+ */
+function cropped(img: HTMLImageElement, w: number, h: number): boolean {
+  if (!img.width || !img.height || !w || !h) return false;
+  if (Math.abs(img.height / img.width - h / w) <= (h / w) * SHAPE_SLACK) return false;
+  return !/contain|scale-down/.test(getComputedStyle(img).objectFit);
+}
+
 function shown(img: HTMLImageElement, r: DOMRect): boolean {
   if (img.checkVisibility && !img.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
   let el = img.parentElement;
@@ -188,15 +203,24 @@ export function startManga(getSettings: () => Settings, loadGpu: () => Promise<G
       }
       const w = st ? st.dims.w : img.naturalWidth;
       const h = st ? st.dims.h : img.naturalHeight;
-      const p: PageImage = { naturalWidth: w, naturalHeight: h, renderedWidth: r.width, left: r.left + scrollX, top: r.top + scrollY, src: img.currentSrc };
+      const p: PageImage = { naturalWidth: w, naturalHeight: h, renderedWidth: r.width, left: r.left + scrollX, top: r.top + scrollY, src: img.currentSrc, cropped: cropped(img, w, h) };
       images.push(p); els.set(p, img);
     }
+    // A player in this frame (<video>), or embedded from another site (<iframe>): canvases drawn
+    // over either are the player's (subtitles, previews, glow), not manga pages.
+    const players = [...Array.from(document.querySelectorAll('video')), ...Array.from(document.querySelectorAll('iframe'))]
+      .map((el) => ({ el, r: el.getBoundingClientRect() }))
+      .filter(({ r }) => r.width >= PLAYER_MIN_W && r.height > 0);
+    const overPlayer = (r: DOMRect) => players.some(({ r: p }) => r.left < p.right && r.right > p.left && r.top < p.bottom && r.bottom > p.top);
     // Not our own overlay on an upscaled video: it would make a video page look like a canvas reader.
     const canvases = Array.from(document.querySelectorAll<HTMLCanvasElement>('canvas:not(.a4k-canvas)')).slice(0, MAX_CANVASES)
-      .map((c) => ({ width: c.width, height: c.height, renderedWidth: c.getBoundingClientRect().width }));
+      .map((c) => ({ c, r: c.getBoundingClientRect() }))
+      .filter(({ r }) => !overPlayer(r))
+      .map(({ c, r }) => ({ width: c.width, height: c.height, renderedWidth: r.width }));
     const d = classifyPage({
       images, canvases, viewport: { width: innerWidth, height: innerHeight }, url: location.href,
       hasChapter: meta.chapter !== null, ui, placeholders,
+      hasVideo: players.some(({ el }) => el instanceof HTMLVideoElement),
     });
     const pages = d.pages.map((p) => els.get(p)!);
     // Slots in the pages' column: the rest of the chapter, still loading.

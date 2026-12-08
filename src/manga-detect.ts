@@ -15,6 +15,8 @@ export interface PageImage {
   left: number; // page coordinates of the rendered box
   top: number;
   src: string;
+  /** Shown cut to another shape than the file's (object-fit: cover cards): never a page someone reads. */
+  cropped?: boolean;
 }
 
 export interface PageCanvas { width: number; height: number; renderedWidth: number }
@@ -36,6 +38,8 @@ export interface DetectInput {
   hasChapter: boolean; // a chapter / episode number was found in the title or URL
   ui?: ReaderUi;
   placeholders?: PageSlot[];
+  /** A video of page size (MIN_RENDERED_W wide or more) is shown in this frame: a player, not a canvas reader. */
+  hasVideo?: boolean;
 }
 
 export interface Detection {
@@ -139,7 +143,9 @@ function slotsInColumn(slots: PageSlot[], pages: PageImage[]): number {
 
 export function classifyPage(input: DetectInput): Detection {
   const ui = input.ui ?? noUi;
-  const big = input.images.filter((i) => i.naturalWidth >= MIN_NATURAL_W && i.naturalHeight >= MIN_NATURAL_H && i.renderedWidth >= MIN_RENDERED_W);
+  // A reader shows every page whole; lists of cards (related anime, banners, covers) crop theirs.
+  // Without this, a "next episode" button plus three banner cards in a column read as a webtoon.
+  const big = input.images.filter((i) => i.naturalWidth >= MIN_NATURAL_W && i.naturalHeight >= MIN_NATURAL_H && i.renderedWidth >= MIN_RENDERED_W && !i.cropped);
   const portrait = (i: PageImage) => i.naturalHeight / i.naturalWidth >= PORTRAIT;
   const group = dominantWidth(big);
   const byTop = (list: PageImage[]) => [...list].sort((a, b) => a.top - b.top);
@@ -175,7 +181,10 @@ export function classifyPage(input: DetectInput): Detection {
   }
 
   // Readers that draw pages on a canvas (many official sites): detected, but not supported.
-  if (strong && input.canvases.some((c) => c.width >= MIN_NATURAL_W && c.height >= MIN_NATURAL_H && c.renderedWidth >= MIN_RENDERED_W)) {
+  // Not on a page showing a video: players draw subtitles (JASSUB, SubtitlesOctopus), previews
+  // and glow effects on big canvases, and their "next episode" buttons and episode numbers
+  // count as chapter signals, so every anime site looked like a canvas reader.
+  if (strong && !input.hasVideo && input.canvases.some((c) => c.width >= MIN_NATURAL_W && c.height >= MIN_NATURAL_H && c.renderedWidth >= MIN_RENDERED_W)) {
     return { kind: 'canvas', pages: [], total: ui.counter?.total ?? 0, reasons: [...strongReasons, 'pages drawn on a canvas'] };
   }
   return { kind: null, pages: [], total: 0, reasons: [] };
