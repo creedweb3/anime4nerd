@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { buildSync } from 'esbuild';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -46,11 +47,24 @@ fs.writeFileSync(path.join(work, 'index.html'), '<video src="v.mp4" muted autopl
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=1920x1080:rate=24:duration=60',
   '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-an', '-movflags', '+faststart', path.join(work, 'hd.mp4')]);
 fs.writeFileSync(path.join(work, 'hd.html'), '<body style="margin:0"><video src="hd.mp4" muted autoplay loop playsinline style="width:960px;height:540px;display:block"></video></body>');
+// Serves byte ranges: the browser streams a video in range requests and, refused them, can stall
+// (readyState below 2, "Waiting for video.") once its first read runs out.
 const server = http.createServer((req, res) => {
   const file = path.join(work, req.url === '/' ? 'index.html' : path.basename(req.url));
   if (!fs.existsSync(file)) { res.writeHead(404).end(); return; }
-  res.writeHead(200, { 'Content-Type': file.endsWith('.mp4') ? 'video/mp4' : 'text/html' });
-  fs.createReadStream(file).pipe(res);
+  const type = file.endsWith('.mp4') ? 'video/mp4' : 'text/html';
+  const size = fs.statSync(file).size;
+  const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
+  if (!range) {
+    res.writeHead(200, { 'Content-Type': type, 'Content-Length': size, 'Accept-Ranges': 'bytes' });
+    fs.createReadStream(file).pipe(res);
+    return;
+  }
+  const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+  const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+  if (start >= size || start > end) { res.writeHead(416, { 'Content-Range': `bytes */${size}` }).end(); return; }
+  res.writeHead(206, { 'Content-Type': type, 'Content-Length': end - start + 1, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Accept-Ranges': 'bytes' });
+  fs.createReadStream(file, { start, end }).pipe(res);
 }).listen(0, '127.0.0.1');
 await new Promise((r) => server.once('listening', r));
 const host = `127.0.0.1:${server.address().port}`;
@@ -58,8 +72,11 @@ const host = `127.0.0.1:${server.address().port}`;
 const results = [];
 const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`); };
 
+// Linux's headless Chromium draws WebGL in software (SwiftShader), far too slow for these shaders:
+// an off-screen window there gets the real GPU. A4K_HEADLESS=1/0 forces either; A4K_SHOW=1 shows it.
+const headless = process.env.A4K_SHOW ? false : process.env.A4K_HEADLESS ? process.env.A4K_HEADLESS === '1' : process.platform !== 'linux';
 const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), 'a4k-render-prof-')), {
-  headless: !process.env.A4K_SHOW, // headless by default; A4K_SHOW=1 opens a real window
+  headless,
   executablePath: exe,
   viewport: { width: 1280, height: 720 },
   // Headless (new headless mode loads extensions). A4K_SHOW=1 opens a real window for the real GPU.
@@ -96,8 +113,11 @@ try {
     const st = v?.stats;
     const ms = st?.samples?.length ? st.samples.reduce((a, b) => a + b, 0) / st.samples.length : st?.gpuMs;
     // reach > 0: frame reuse measured this chain and is on.
+    const media = v?.status === 'Active' ? '' : await page.evaluate(() => { const e = document.querySelector('video'); return ` [readyState ${e.readyState}, network ${e.networkState}, error ${e.error?.code ?? '-'}, t ${e.currentTime.toFixed(1)}, paused ${e.paused}]`; });
+    // Without GPU timer queries the renderer reports no GPU time: say so rather than "undefined".
+    const gpu = ms == null ? 'no GPU timer' : `GPU ${ms.toFixed(2)} ms`;
     check(`mode ${mode} renders`, v?.status === 'Active' && st?.outputWidth === 960 * parseInt(UPSCALE, 10) && st?.reach > 0,
-      v?.status === 'Active' ? `${st.outputWidth}x${st.outputHeight}, ${st.passes} passes, reach ${st.reach}, GPU ${ms?.toFixed(2)} ms, CPU ${st.cpuMs.toFixed(2)} ms, ${(st.textureBytes / 1048576).toFixed(0)} MB` : `${v?.status}: ${v?.message}`);
+      v?.status === 'Active' ? `${st.outputWidth}x${st.outputHeight}, ${st.passes} passes, reach ${st.reach}, ${gpu}, CPU ${st.cpuMs.toFixed(2)} ms, ${(st.textureBytes / 1048576).toFixed(0)} MB` : `${v?.status}: ${v?.message}${media}`);
   }
 
   // GPU-load cap: 8x (7680x4320 output) of full-frame 60 fps noise with the heaviest preset (B+B)
@@ -107,7 +127,9 @@ try {
     const cur = (await chrome.storage.sync.get('anime4k')).anime4k ?? {};
     await chrome.storage.sync.set({ anime4k: { ...cur, preset: 'BB', upscale: '8x' } });
   });
-  await page.goto(`http://${host}/noise.html`);
+  // Only until the new page starts: its load event waits on the video, and the old page's upscaling
+  // can hold that up; the canvas wait below is the real check.
+  await page.goto(`http://${host}/noise.html`, { waitUntil: 'commit' });
   await page.waitForSelector('canvas.a4k-canvas:not([hidden])', { timeout: 30000 });
   const widths = new Set();
   const trail = []; // status changes, for the failure detail
@@ -146,8 +168,8 @@ try {
   // Prediction accuracy: the cost model (chain.ts chainCost) predicts 4x from the GPU time
   // measured at 2x; compare with the real 4x time on the same full-change video, per preset.
   const costFile = path.join(work, 'chain-cost.mjs');
-  execFileSync(process.execPath, [path.join(root, 'node_modules', 'esbuild', 'bin', 'esbuild'), path.join(root, 'src', 'chain.ts'),
-    '--bundle', '--platform=node', '--format=esm', '--loader:.glsl=text', `--outfile=${costFile}`, '--log-level=error']);
+  // esbuild's own API: its bin/esbuild is a script on Windows but a native binary elsewhere.
+  buildSync({ entryPoints: [path.join(root, 'src', 'chain.ts')], bundle: true, platform: 'node', format: 'esm', loader: { '.glsl': 'text' }, outfile: costFile, logLevel: 'error' });
   const { chainCost } = await import(pathToFileURL(costFile).href);
   const medianOf = (xs) => { const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
   const timeAt = async (preset, upscale) => {
@@ -187,7 +209,7 @@ try {
     const cur = (await chrome.storage.sync.get('anime4k')).anime4k ?? {};
     await chrome.storage.sync.set({ anime4k: { ...cur, preset: 'A', upscale: '8x' } });
   });
-  await page.goto(`http://${host}/hd.html`);
+  await page.goto(`http://${host}/hd.html`, { waitUntil: 'commit' });
   await page.waitForSelector('canvas.a4k-canvas:not([hidden])', { timeout: 30000 });
   let hd = null;
   for (let i = 0; i < 40 && hd?.status !== 'Active'; i++) { await page.waitForTimeout(250); hd = (await list())?.[0]; }
@@ -224,7 +246,7 @@ try {
     await chrome.storage.sync.set({ anime4k: { ...cur, preset: 'A', upscale: '2x' } });
   });
 
-  await page.goto(`http://${host}/`);
+  await page.goto(`http://${host}/`, { waitUntil: 'commit' });
   await page.waitForSelector('canvas.a4k-canvas:not([hidden])', { timeout: 30000 });
 
   // Scrolled out of view: drawing stops, and resumes when the video is back.
