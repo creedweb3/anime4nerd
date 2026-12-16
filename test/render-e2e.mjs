@@ -41,7 +41,9 @@ execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size
 // price (the load-cap check needs a video the GPU cannot keep up with at 8x).
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'nullsrc=size=960x540:rate=60:duration=40,geq=random(1)*255:128:128',
   '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '35', '-pix_fmt', 'yuv420p', '-an', '-movflags', '+faststart', path.join(work, 'noise.mp4')]);
-fs.writeFileSync(path.join(work, 'noise.html'), '<video src="noise.mp4" muted autoplay playsinline style="width:1920px;height:1080px"></video>');
+// Loops: the load-cap checks and then the cost model's timings run past its 40 s, and an ended
+// video draws no frames, so its last samples would be read as every later preset's time.
+fs.writeFileSync(path.join(work, 'noise.html'), '<video src="noise.mp4" muted autoplay loop playsinline style="width:1920px;height:1080px"></video>');
 fs.writeFileSync(path.join(work, 'index.html'), '<video src="v.mp4" muted autoplay loop playsinline style="width:1920px;height:1080px"></video>');
 // 1080p source: at 8x (15360x8640) it fits the texture limit but not Chromium's canvas buffer.
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=1920x1080:rate=24:duration=60',
@@ -179,7 +181,8 @@ try {
     }, [preset, upscale]);
     await page.waitForTimeout(4500); // rebuild, settle, then 2 s of samples
     const v = (await list())?.[0];
-    return { ms: v?.stats?.samples?.length ? medianOf(v.stats.samples) : null, width: v?.stats?.outputWidth };
+    const playing = await page.evaluate(() => { const e = document.querySelector('video'); return !e.paused && !e.ended; });
+    return { ms: playing && v?.stats?.samples?.length ? medianOf(v.stats.samples) : null, width: v?.stats?.outputWidth };
   };
   const errors = [];
   // A, C and B+B were used to fit the model's fixed cost (chain.ts); A+A and C+A were not.
