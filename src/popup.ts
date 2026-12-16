@@ -336,6 +336,7 @@ function cardState(v: VideoInfo): CardState {
 
 /** A few plain words for why a video cannot be upscaled; the full message stays in the tooltip. Unknown reasons: their first clause. */
 function shortReason(message: string): string {
+  if (/DRM/.test(message)) return 'the video is DRM-protected';
   if (/cross-origin|CORS/i.test(message)) return 'this site blocks access to its video';
   if (/texture limit/i.test(message)) return 'too large for this GPU';
   if (/WebGL|GPU/i.test(message)) return 'the GPU is not available';

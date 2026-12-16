@@ -47,6 +47,9 @@ const CUE_EDGE_PCT = 0.5; // gap between the picture edge and the first/last row
 const CUE_MAX_LINES = 12; // a line setting further out than this would land off the picture
 const CUE_MIN_SIZE_PCT = 20;
 const CUE_LIFT_RECHECK_MS = [150, 1200, 3500]; // after a pointer move: shown, then faded control bars
+// DRM (Encrypted Media Extensions: Widevine, PlayReady, FairPlay) keeps the decoded picture out of
+// reach: WebGL gets black frames, so an overlay would cover the video with black. Such videos are left alone.
+const DRM_MESSAGE = 'This video is DRM-protected (as on Netflix or Crunchyroll), so the browser does not let extensions read its picture. Normal playback is available.';
 
 declare global { interface Window { __a4kLoaded?: boolean } }
 let nextId = 1;
@@ -74,6 +77,9 @@ class VideoUpscaler {
   private rerender = false;
 
   private failed = false;
+
+  /** The stream fired 'encrypted' (DRM init data) since its source was set; see drm. */
+  private encrypted = false;
 
   /** Set when the canvas had to move to the start of this container (see coversOverlay). */
   private lowered: Element | null = null;
@@ -187,6 +193,9 @@ class VideoUpscaler {
     // A seek decodes frames nobody draws (from the keyframe to the target): not dropped frames.
     const seeking = () => { this.stopLoop(); this.drawWindow = []; if (this.canvas) this.canvas.hidden = true; };
     const report = () => { this.sync(); this.onUpdate(); };
+    // A new source may be unprotected; 'encrypted' marks the stream before the player attaches its keys.
+    const newSource = () => { this.encrypted = false; reset(); };
+    const encrypted = () => { if (!this.encrypted) { this.encrypted = true; report(); } };
     // Resumed from a pause: the GPU may have clocked down meanwhile, so the first seconds don't count.
     const playing = () => {
       this.graceUntil = Math.max(this.graceUntil, performance.now() + RESUME_GRACE_MS);
@@ -196,7 +205,7 @@ class VideoUpscaler {
     };
     this.listeners = [
       ['loadeddata', report], ['playing', playing], ['pause', () => { this.freezeSamples(); report(); }], ['seeked', sync], ['seeking', seeking],
-      ['resize', reset], ['emptied', reset], ['loadstart', reset], ['error', reset],
+      ['resize', reset], ['emptied', newSource], ['loadstart', newSource], ['error', reset], ['encrypted', encrypted],
       ['enterpictureinpicture', sync], ['leavepictureinpicture', sync],
     ];
     for (const [n, f] of this.listeners) video.addEventListener(n, f);
@@ -295,6 +304,14 @@ class VideoUpscaler {
     return (this.colors()?.deband ?? 0) > 0;
   }
 
+  /**
+   * DRM-protected: the stream is encrypted or the player attached media keys. The browser hands
+   * WebGL only black frames of such a video, so nothing is drawn over it.
+   */
+  get drm(): boolean {
+    return this.encrypted || !!this.video.mediaKeys;
+  }
+
   /** Drawing anything: upscaling, or colors alone. */
   get active(): boolean {
     return this.enabled || this.colorOnly();
@@ -391,13 +408,19 @@ class VideoUpscaler {
   private sync() {
     if (this.dead) return;
     // Tells src/fullscreen-redirect.ts (page world) to fullscreen this video's container instead.
-    this.video.toggleAttribute('data-a4k-on', this.active && !this.mangaOnly());
+    this.video.toggleAttribute('data-a4k-on', this.active && !this.mangaOnly() && !this.drm);
     if (!this.active) { this.stopLoop(); if (this.canvas) this.canvas.hidden = true; this.setStatus('Off'); this.probeFps(); this.keepWarm(); return; }
     // Upscaling vs colors alone, or deband on vs off, is a different renderer: build the right one.
     if (this.renderer && !this.rendererFits()) this.teardown();
     this.stopProbe();
     // configure() has already dropped the renderer and its canvas; nothing is built while this holds.
     if (this.mangaOnly()) { this.stopLoop(); this.setStatus('Suspended', 'Paused: manga mode.'); return; }
+    if (this.drm) {
+      // Also drops a renderer built while the stream was still clear (players often start unencrypted).
+      if (this.renderer || this.canvas || this.starting) this.teardown();
+      this.setStatus('Unavailable', DRM_MESSAGE);
+      return;
+    }
     if (this.throttled) {
       this.setStatus('Waiting', `Anime4K runs on at most ${MAX_ACTIVE_RENDERERS} videos per page at once. Play this video to give it priority.`);
       return;
@@ -493,6 +516,8 @@ class VideoUpscaler {
     const v = this.video;
     const r = this.renderer;
     if (!v || !r || this.suspended()) return;
+    // Keys attached mid-playback (no event says so): stop before drawing a black frame.
+    if (this.drm) { this.sync(); return; }
     if (v.seeking || v.readyState < 2) {
       // Mid-seek or no frame yet: try again shortly rather than wait for an event that may already
       // have passed (a seek hid the canvas; without a draw it would stay hidden).
@@ -1228,7 +1253,7 @@ function queueScan() {
 }
 
 function applyRendererCap() {
-  const ranked = [...upscalers.values()].filter((u) => u.active).sort((a, b) => b.priority() - a.priority());
+  const ranked = [...upscalers.values()].filter((u) => u.active && !u.drm).sort((a, b) => b.priority() - a.priority());
   ranked.forEach((u, i) => u.setThrottled(i >= MAX_ACTIVE_RENDERERS));
 }
 
