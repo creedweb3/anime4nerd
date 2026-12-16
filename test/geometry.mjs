@@ -193,6 +193,14 @@ try {
 
   // ONLY=<regex> runs just the matching cases, e.g. ONLY=controls
   const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
+  // The source cases read the canvas at the chain's own output size (2x the uploaded frame). With
+  // anti-alias on (the default since 1.4.0) the canvas takes the size the video is shown at instead,
+  // so it is off for them, and back on for the layout cases.
+  const setAntialias = (on) => sw.evaluate(async (v) => {
+    const cur = (await chrome.storage.sync.get('anime4k')).anime4k ?? {};
+    await chrome.storage.sync.set({ anime4k: { ...cur, antialias: v } });
+  }, on);
+  await setAntialias(false);
   for (const c of CASES) {
     if (only && !only.test(c.name)) continue;
     const page = await ctx.newPage();
@@ -222,6 +230,7 @@ try {
     await page.close();
   }
 
+  await setAntialias(true);
   for (const l of LAYOUT) {
     if (only && !only.test(l.name)) continue;
     const page = await ctx.newPage();
