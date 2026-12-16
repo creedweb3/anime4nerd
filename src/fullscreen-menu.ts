@@ -1,7 +1,7 @@
 // On-video menu for fullscreen players, where the toolbar popup can't open.
 // A small ☰ button in the top-right corner opens a compact panel: the status box (on/off,
-// performance), then folder tabs as in the popup: "upscale" (preset, effects, upscale) and
-// "color" (profiles, see fullscreen-color.ts). The button fades out when the mouse is idle, like
+// performance), then folder tabs as in the popup: "upscale" (preset, effects, upscale, and screen
+// fit when the screen is shaped unlike the video) and "color" (profiles, see fullscreen-color.ts). The button fades out when the mouse is idle, like
 // player controls. If a control of the player already sits in that corner, the button moves down
 // the edge to a free spot.
 
@@ -9,7 +9,8 @@ import type { ColorState } from './color';
 import { COLOR_TAB_CSS, FullscreenColorTab, colorsShown } from './fullscreen-color';
 import { EMPTY_META, type PageLabel, videoLabel } from './media-meta';
 import {
-  PRESETS, Settings, Upscale, VideoInfo, capNote, frameVerdict, liftLoadCap, saveSettings, VERDICT_TEXT, setSource,
+  PRESETS, SCREEN_FITS, ScreenFit, Settings, Upscale, VideoInfo, capNote, frameVerdict, liftLoadCap, saveSettings, shapeLabel,
+  shapesDiffer, VERDICT_TEXT, setSource,
 } from './settings';
 
 const IDLE_MS = 2500;
@@ -127,6 +128,16 @@ button:active { filter: brightness(1.25); }
 .tpage { display: grid; gap: 8px; }
 .tpage > .label:first-child { margin-top: 0; }
 .tpage[hidden] { display: none; }
+/* Screen fit: under upscale, set apart by a line, only while the screen and the video differ in shape. */
+/* Kept tight: with it the menu is a few px under MENU_MAX_PX, so it never needs its scroll bar. */
+.fit { display: grid; gap: 4px; padding-top: 6px; border-top: 1px solid #262626; }
+.fit[hidden] { display: none; }
+.fit .label { margin-top: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.fit .why { text-transform: none; letter-spacing: 0; font-size: 10px; color: #8d8d8d; white-space: nowrap; }
+.fit .why::before { content: "● "; color: #e3c58a; }
+/* Three names of unequal length in one line: each button as wide as its word. */
+.pick { display: flex; gap: 4px; }
+.pick .opt { flex: 1 1 auto; font-size: 10px; padding: 3px 4px; }
 ${COLOR_TAB_CSS}`;
 
 export class FullscreenMenu {
@@ -171,6 +182,12 @@ export class FullscreenMenu {
   private readonly upDot = document.createElement('span');
 
   private readonly colorDot = document.createElement('span');
+
+  /** The screen fit row, shown only while the screen and the video differ in shape. */
+  private readonly fitBox = document.createElement('div');
+
+  /** "21:9 screen · 16:9 video": why the screen fit row is there. */
+  private readonly fitWhy = document.createElement('span');
 
   private fitFrame: number | null = null;
 
@@ -240,6 +257,7 @@ export class FullscreenMenu {
       ...this.group('preset', PRESETS.map((p) => [p.value, p.label]), (v) => ({ preset: v as Settings['preset'] }), 'preset', 'grid'),
       this.effects(),
       ...this.group('upscale', UPSCALES, (v) => ({ upscale: v as Upscale }), 'upscale', 'row'),
+      this.fitRow(),
     );
     this.colorTab.el.classList.add('tpage');
     this.colorTab.el.hidden = true;
@@ -312,8 +330,22 @@ export class FullscreenMenu {
     if (this.panel.style.maxHeight !== max) this.panel.style.maxHeight = max;
   }
 
-  /** A label and its radio buttons, laid out as an even `grid` (3 per row) or a single `row`. */
-  private group(name: string, opts: [string, string][], patch: (v: string) => Partial<Settings>, field: 'preset' | 'upscale', layout: 'grid' | 'row'): HTMLElement[] {
+  /** Screen fit: its label (with why it shows) over original / zoom to fill / stretch to fill. */
+  private fitRow(): HTMLElement {
+    const [label, row] = this.group('screen fit', SCREEN_FITS.map((f) => [f.value, f.label]), (v) => ({ screenFit: v as ScreenFit }), 'screenFit', 'pick');
+    this.fitWhy.className = 'why';
+    label.append(this.fitWhy);
+    this.fitBox.className = 'fit';
+    this.fitBox.hidden = true;
+    this.fitBox.append(label, row);
+    return this.fitBox;
+  }
+
+  /**
+   * A label and its radio buttons, laid out as an even `grid` (3 per row), a single `row` of equal
+   * buttons, or a `pick` row of buttons as wide as their words.
+   */
+  private group(name: string, opts: [string, string][], patch: (v: string) => Partial<Settings>, field: 'preset' | 'upscale' | 'screenFit', layout: 'grid' | 'row' | 'pick'): HTMLElement[] {
     const label = document.createElement('div');
     label.className = 'label';
     label.textContent = name;
@@ -423,6 +455,10 @@ export class FullscreenMenu {
     this.paintCard(t, s);
     for (const b of this.panel.querySelectorAll<HTMLButtonElement>('[data-preset]')) b.setAttribute('aria-checked', String(b.dataset.preset === s.preset));
     for (const b of this.panel.querySelectorAll<HTMLButtonElement>('[data-upscale]')) b.setAttribute('aria-checked', String(b.dataset.upscale === s.upscale));
+    for (const b of this.panel.querySelectorAll<HTMLButtonElement>('[data-screen-fit]')) b.setAttribute('aria-checked', String(b.dataset.screenFit === s.screenFit));
+    const differ = !!t && shapesDiffer(screen.width, screen.height, t.width, t.height);
+    this.fitBox.hidden = !differ;
+    if (differ) this.fitWhy.textContent = `${shapeLabel(screen.width, screen.height)} screen · ${shapeLabel(t.width, t.height)} video`;
     for (const b of this.panel.querySelectorAll<HTMLButtonElement>('[data-field]')) {
       b.setAttribute('aria-checked', String(s[b.dataset.field as 'darkenLines' | 'thinLines' | 'antialias']));
     }

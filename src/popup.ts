@@ -11,6 +11,7 @@ import type { MangaMeta } from './manga-meta';
 import { BROWSER, reportUrl } from './site-links';
 import { TICKETS_URL, hasTickets } from './tickets';
 import { initColorTab, setColorVideo } from './popup-color';
+import { initScreenTab, paintScreenTab } from './popup-screen';
 import { accessLabel, accessOrigins, missingAccess } from './site-access';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -727,6 +728,8 @@ async function refresh() {
     // A protected video never runs, so it has no figures to show (not "paused", not a frame limit).
     if (reading) paintMangaPerf(manga!); else if (!reader) paintPerf(drm ? null : open?.v ?? null);
     setColorVideo(open?.v ? open.v.enabled : null);
+    // Screen fit, like the upscale, never reaches a protected video: no screen tab for one.
+    paintScreenTab(drm ? null : open?.v ?? null, settings, reading);
     // Said once: on a video page the performance heading already reads "● Paused", so the preview drops its own.
     ($('.mp-paused') as HTMLElement | null)?.toggleAttribute('hidden', offered === 'anime');
 
@@ -1293,6 +1296,7 @@ function initPrompt() {
   tabUrl = tab?.url;
   tick();
   initColorTab();
+  initScreenTab();
   void showWhatsNew();
   void showRateCard();
   initMangaCard(tab?.url);
