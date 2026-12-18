@@ -149,8 +149,12 @@ const pageUrl = `${base}/manga/chainsaw-man/chapter-172`;
 const results = [];
 const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`); };
 
+// Linux's headless Chromium draws WebGL in software (SwiftShader): pages take seconds each, past
+// the 4 s the mode switch's undo stays up. An off-screen window there gets the real GPU.
+// A4K_HEADLESS=1/0 forces either; A4K_SHOW=1 shows it.
+const headless = process.env.A4K_SHOW ? false : process.env.A4K_HEADLESS ? process.env.A4K_HEADLESS === '1' : process.platform !== 'linux';
 const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), 'a4k-manga-prof-')), {
-  headless: !process.env.A4K_SHOW, // headless by default; A4K_SHOW=1 opens a real window
+  headless,
   ignoreDefaultArgs: ['--hide-scrollbars'], // headless hides scrollbars by default; the popup's scrollbar lane is measured
   executablePath: exe,
   viewport: { width: 1000, height: 900 },
@@ -411,13 +415,19 @@ try {
     img.src = src; document.querySelector('img.pg:last-of-type').after(img);
     return done;
   }, `${imgBase}/colour.jpg?p=9`);
+  // Timed from when each question is sent: the count it answers with was made by then. On a slow
+  // GPU the new page's render holds the page's thread, so the answer can arrive seconds later.
   let countedAt = 0;
+  let slowest = 0;
   for (let i = 0; i < 40 && !countedAt; i++) {
-    if ((await statusOf(rdUrl)).marks.length > before9) countedAt = Date.now();
+    const asked = Date.now();
+    const n = (await statusOf(rdUrl)).marks.length;
+    slowest = Math.max(slowest, Date.now() - asked);
+    if (n > before9) countedAt = asked;
     else await rd.waitForTimeout(50);
   }
   const lag = countedAt ? countedAt - loadedAt : Infinity;
-  check('a newly loaded page is counted within half a second', lag < 500, `${Math.round(lag)} ms after its image loaded`);
+  check('a newly loaded page is counted within half a second', lag < 500, `${Math.round(lag)} ms after its image loaded; slowest answer ${slowest} ms`);
   const rdTab = await sw.evaluate(async (u) => (await chrome.tabs.query({ url: u }))[0].id, rdUrl);
   const popup3 = await ctx.newPage();
   await popup3.addInitScript(({ id, url }) => {
@@ -834,11 +844,15 @@ try {
   });
   check('video card: title, episode and info rows with equal gaps, no separator line and no state line', vOn.rows === 'line,episode,meta' && vOn.on && vOn.hr === 0
     && new Set(vOn.gaps).size === 1 && vOn.stateLines === 0, JSON.stringify(vOn));
-  check('one status, in the performance heading: the open card\'s state in its colour, with the legend in its tooltip and the graph\'s', (vOn.verdict === '● Upscaling' ? vOn.verdictColour === 'rgb(159, 211, 168)' : vOn.verdict === '● Suspended' && vOn.verdictColour === 'rgb(141, 141, 141)')
+  // Upscaling (green), or on a GPU that falls behind the near-limit / dropping-frames verdict that
+  // takes its place (popup.ts paintPerf), or Suspended (grey).
+  const VERDICT_COLOURS = { '● Upscaling': 'rgb(159, 211, 168)', '● Near limit': 'rgb(227, 197, 138)', '● Dropping frames': 'rgb(227, 154, 154)', '● Suspended': 'rgb(141, 141, 141)' };
+  check('one status, in the performance heading: the open card\'s state in its colour, with the legend in its tooltip and the graph\'s', VERDICT_COLOURS[vOn.verdict] === vOn.verdictColour
     && vOn.barsTip !== '' && vOn.verdictTip.endsWith(vOn.barsTip), JSON.stringify({ verdict: vOn.verdict, colour: vOn.verdictColour, tip: vOn.verdictTip, bars: vOn.barsTip }));
   check('no "Episode N" filler: the quality stands beside the tag, the info line has the host and the stream host', vOn.tag === 'E3' && /^360p → \S+ \(\d×\)$/.test(vOn.name)
     && vOn.meta === `${new URL(base).host} · stream ${new URL(base).host}`, JSON.stringify({ tag: vOn.tag, name: vOn.name, meta: vOn.meta }));
-  check('preset panel: no separator lines; effect buttons one tile wide on the tiles\' columns, text on the left', vOn.pillLines === '0px,0px' && vOn.effects === '0/0/left,0/0/left', JSON.stringify({ lines: vOn.pillLines, effects: vOn.effects }));
+  // Three effects since 1.4.0: darken lines, thin lines, anti-alias.
+  check('preset panel: no separator lines; effect buttons one tile wide on the tiles\' columns, text on the left', vOn.pillLines === '0px,0px' && vOn.effects === '0/0/left,0/0/left,0/0/left', JSON.stringify({ lines: vOn.pillLines, effects: vOn.effects }));
   check('preset panel: four equal upscale boxes (auto, 2×, 4×, 8×) across the full width on a 6px gap, no inline label', vOn.upscaleCount === 4 && vOn.upscaleWidths.length === 1 && vOn.upscaleGaps.length === 1 && vOn.upscaleGaps[0] === 6
     && vOn.upscaleSpan.join() === '0,0' && vOn.upscaleRow === 1 && vOn.upscaleLabel === 0, JSON.stringify({ widths: vOn.upscaleWidths, gaps: vOn.upscaleGaps, span: vOn.upscaleSpan, label: vOn.upscaleLabel }));
   check('preset panel: small headings "effects" and "upscale" in the panel heading\'s style, 6px above and 4px below', vOn.heads === 'effects,upscale' && vOn.headLook && vOn.headGaps === '6/4,6/4',
@@ -1021,11 +1035,13 @@ try {
   const pB = await openPopup(tabId, pageUrl);
   check('mode suggestion: after Esc the preview is back when the popup reopens', (await prompt(pB)).shown);
 
-  // Switch: applied live, confirmed with an undo.
+  // Switch: applied live, confirmed with an undo. The confirmation shows for 4 s (popup.ts
+  // PROMPT_DONE_MS): read it right after a refresh, before waiting on the pages, which can take
+  // longer than that on a slow GPU.
   await pB.click('#mp-go');
-  await upscaled();
   await pB.waitForTimeout(700); // past a refresh
   const sDone = await prompt(pB);
+  await upscaled();
   check('mode suggestion: switch to manga changes the mode and the pages upscale', await getMode() === 'manga' && blobs(await state()) && sDone.mode === 'manga');
   check('mode suggestion: a line confirms with an undo; the preview and the red chip are gone, the manga card is there', sDone.done && sDone.doneText === 'now in manga mode' && sDone.undoShown
     && !sDone.shown && !sDone.frame && sDone.card && sDone.focus === 'mp-undo', JSON.stringify(sDone));
@@ -1405,7 +1421,9 @@ try {
   await setManga({});
   await kc.waitForFunction(() => [...document.querySelectorAll('img.zao-image')].every((i) => i.naturalWidth === 1080), null, { timeout: 10000 }).catch(() => {});
   const alive = () => kc.evaluate((urls) => Promise.all(urls.map((u) => fetch(u).then(() => true, () => false))), kept);
-  const kept = await kc.evaluate(() => [...document.querySelectorAll('img.zao-image')].map((i) => i.currentSrc));
+  // By id, m0 m1 m2: the page appends each image when its toBlob finishes, so their order in the
+  // page can differ from their ids.
+  const kept = await kc.evaluate(() => ['m0', 'm1', 'm2'].map((id) => document.getElementById(id).currentSrc));
   const aliveBefore = await alive();
   await kc.evaluate(() => {
     document.getElementById('m0').remove();

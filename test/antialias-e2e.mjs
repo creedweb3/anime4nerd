@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { buildSync } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -26,8 +27,8 @@ function loadPlaywright() {
 const { chromium } = loadPlaywright();
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'a4k-aa-'));
-execFileSync(process.execPath, [path.join(root, 'node_modules', 'esbuild', 'bin', 'esbuild'), path.join(root, 'test', 'antialias.ts'),
-  '--bundle', '--format=esm', '--loader:.glsl=text', `--outfile=${path.join(work, 'aa.js')}`, '--log-level=error']);
+// esbuild's own API: its bin/esbuild is a script on Windows but a native binary elsewhere.
+buildSync({ entryPoints: [path.join(root, 'test', 'antialias.ts')], bundle: true, format: 'esm', loader: { '.glsl': 'text' }, outfile: path.join(work, 'aa.js'), logLevel: 'error' });
 fs.writeFileSync(path.join(work, 'index.html'), '<!doctype html><meta charset="utf-8"><script type="module" src="aa.js"></script>');
 const names = fs.readdirSync(path.join(frames, 'truth')).filter((f) => f.endsWith('.png')).map((f) => f.slice(0, -4));
 const server = http.createServer((req, res) => {
@@ -40,7 +41,10 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.once('listening', r));
 
 fs.mkdirSync(outDir, { recursive: true });
-const browser = await chromium.launch({ headless: true, executablePath: exe, args: ['--window-position=-32000,-32000'] });
+// Linux's headless Chromium draws WebGL in software (SwiftShader), far too slow for these shaders:
+// an off-screen window there gets the real GPU. A4K_HEADLESS=1/0 forces either; A4K_SHOW=1 shows it.
+const headless = process.env.A4K_SHOW ? false : process.env.A4K_HEADLESS ? process.env.A4K_HEADLESS === '1' : process.platform !== 'linux';
+const browser = await chromium.launch({ headless, executablePath: exe, args: ['--window-position=-32000,-32000'] });
 try {
   const page = await browser.newPage();
   await page.goto(`http://127.0.0.1:${server.address().port}/`);

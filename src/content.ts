@@ -950,7 +950,8 @@ class VideoUpscaler {
     const gpu = loadedGpu;
     if (!gpu) return pixelCost;
     const { w, h } = uploadSize(this.video);
-    return (scale) => gpu.chainCost(this.settings, w, h, scale);
+    const shown = this.shownPx();
+    return (scale) => gpu.chainCost(this.settings, w, h, scale, shown);
   }
 
   /** The scale to run: the wanted one, held down by the GPU-load cap (load-cap.ts). */
@@ -963,12 +964,19 @@ class VideoUpscaler {
   private rawScale(): number {
     const manual = requestedScale(this.settings.upscale);
     if (manual !== null) return manual;
+    const { w, h } = this.shownPx();
+    const src = uploadSize(this.video);
+    return w > src.w * 2 || h > src.h * 2 ? 4 : 2;
+  }
+
+  /** The picture's size on screen in device pixels (as layout() places the canvas). */
+  private shownPx(): { w: number; h: number } {
     const v = this.video;
     const r = v.getBoundingClientRect();
+    // The fullscreen video's screen fit (zoom, stretch) is the size it is painted and shrunk to.
     const { w, h } = paintedSize(this.objectFit(getComputedStyle(v)).fit, r.width, r.height, v.videoWidth, v.videoHeight);
-    const src = uploadSize(v);
     const dpr = window.devicePixelRatio || 1;
-    return w * dpr > src.w * 2 || h * dpr > src.h * 2 ? 4 : 2;
+    return { w: w * dpr, h: h * dpr };
   }
 
   /**
