@@ -653,6 +653,7 @@ body:has(#mode[aria-expanded="true"]) .bar > :not(#modeChip) { pointer-events: n
 }
 .drm-banner svg { flex: none; margin-top: 1px; }
 .drm-banner b { font-weight: 600; }
+.drm-banner small { display: block; font-size: 10px; color: rgba(var(--r), 0.75); }
 body.drm .c-tabs, body.drm .tab-upscale, body.drm .tab-color { opacity: 0.4; transition: opacity 0.15s; }
 body.drm .c-tabs:hover, body.drm .tab-upscale:hover, body.drm .tab-color:hover { opacity: 0.85; }
 
