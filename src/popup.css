@@ -637,6 +637,26 @@ body:has(#mode[aria-expanded="true"]) .bar > :not(#modeChip) { pointer-events: n
 
 .kv.two { grid-template-columns: repeat(2, 1fr); }
 
+/* DRM-protected video (popup.ts): one line over the controls, which dim. They stay usable: they are
+   the settings for every video; a pointer over them brings them back. ------------------------------ */
+.drm-banner {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-bottom: 6px;
+  padding: 7px 9px;
+  border-left: 2px solid var(--bad);
+  background: rgba(var(--r), 0.1);
+  color: var(--bad);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.drm-banner svg { flex: none; margin-top: 1px; }
+.drm-banner b { font-weight: 600; }
+.drm-banner small { display: block; font-size: 10px; color: rgba(var(--r), 0.75); }
+body.drm .c-tabs, body.drm .tab-upscale, body.drm .tab-color { opacity: 0.4; transition: opacity 0.15s; }
+body.drm .c-tabs:hover, body.drm .tab-upscale:hover, body.drm .tab-color:hover { opacity: 0.85; }
+
 /* folder tabs under the video card: upscale · color (popup-color.ts) ------------- */
 .c-tabs { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: -1px; position: relative; z-index: 1; }
 .c-tab { border: 1px solid transparent; border-bottom-color: var(--line); background: transparent; color: var(--faint); font: inherit; font-size: 11px; padding: 4px 0; cursor: pointer; transition: border-color 0.12s, color 0.12s; }

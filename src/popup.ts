@@ -321,6 +321,8 @@ const NOT_POSSIBLE = '● Not possible';
 /** What a video is doing, in a word or two (no performance verdict); the long reason is the tooltip. */
 function cardState(v: VideoInfo): CardState {
   if (mode() === 'manga') return { cls: 'dim', text: '● Paused', tip: 'Manga mode: videos are not upscaled' };
+  // Protected: not possible whether switched on or off (the banner over the controls says it too).
+  if (v.drm) return { cls: 'bad', text: NOT_POSSIBLE, tip: v.message };
   // Not upscaled, but drawing the color controls ("also use colors when not upscaled").
   if (!v.enabled && v.colorOnly && v.status === 'Active') return { cls: 'ok', text: '● Colors only', tip: 'Not upscaled; your colors are applied. Tap to upscale' };
   if (!v.enabled) return { cls: 'off', text: '● Off', tip: 'Tap to turn on' };
@@ -334,8 +336,17 @@ function cardState(v: VideoInfo): CardState {
   }
 }
 
+/** A site's name from its host, for the DRM banner: "www.netflix.com" -> "Netflix". IPs and one-label hosts stay as they are. */
+function siteLabel(host: string): string {
+  const parts = host.replace(/^www\./, '').split('.');
+  if (parts.length < 2 || /^\d+$/.test(parts[parts.length - 1])) return host;
+  const name = parts[parts.length - 2];
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
 /** A few plain words for why a video cannot be upscaled; the full message stays in the tooltip. Unknown reasons: their first clause. */
 function shortReason(message: string): string {
+  if (/DRM/.test(message)) return 'the video is DRM-protected';
   if (/cross-origin|CORS/i.test(message)) return 'this site blocks access to its video';
   if (/texture limit/i.test(message)) return 'too large for this GPU';
   if (/WebGL|GPU/i.test(message)) return 'the GPU is not available';
@@ -699,18 +710,28 @@ async function refresh() {
     const reading = !!manga && list.length === 0;
     setText($('#nowLabel'), reading ? 'reading now' : 'playing now');
     $('#perf').hidden = reader;
+    // The open video is DRM-protected: a banner over the controls, which dim (they still work: they
+    // are the settings for every video, just not for this one).
+    const drm = !reader && !!open?.v.drm;
+    if (drm) {
+      setText($('#drm-host'), siteLabel(tabHost || open!.v.frameHost));
+      setTip($('#drm'), 'It plays normally, but no extension can upscale it: the site keeps its picture out of reach.');
+    }
+    $('#drm').hidden = !drm;
+    document.body.classList.toggle('drm', drm);
     // Colors only reach videos: a manga page with no video gets no folder tabs, only the upscale side.
     document.body.classList.toggle('no-tabs', reading);
     hintEl.classList.toggle('manga', reading && reader);
 
     // The performance panel follows the open card; a manga page without a video gets manga figures.
-    if (reading) paintMangaPerf(manga!); else if (!reader) paintPerf(open?.v ?? null);
+    // A protected video never runs, so it has no figures to show (not "paused", not a frame limit).
+    if (reading) paintMangaPerf(manga!); else if (!reader) paintPerf(drm ? null : open?.v ?? null);
     setColorVideo(open?.v ? open.v.enabled : null);
     // Said once: on a video page the performance heading already reads "● Paused", so the preview drops its own.
     ($('.mp-paused') as HTMLElement | null)?.toggleAttribute('hidden', offered === 'anime');
 
     const active = list.filter((x) => x.v.status === 'Active' && x.v.enabled).length;
-    const on = list.filter((x) => x.v.enabled).length;
+    const on = list.filter((x) => x.v.enabled && !x.v.drm).length; // a protected video switched on never starts
     let gpuMs: number | null = null;
     for (const { v } of list) if (v.enabled && v.playing && v.stats?.gpuMs != null) gpuMs = (gpuMs ?? 0) + v.stats.gpuMs;
     const paused = gpuMs === null && list.some((x) => x.v.enabled && x.v.status === 'Active') && !list.some((x) => x.v.enabled && x.v.playing);
