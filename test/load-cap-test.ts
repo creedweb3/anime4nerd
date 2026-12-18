@@ -36,6 +36,17 @@ test('chain cost: grows with scale, by less than the pixels (restore passes and 
   assert.ok(r8 > 1.05 && r8 < 4, `4x->8x ${r8.toFixed(2)}`);
 });
 
+test('chain cost: the anti-aliased shrink counts only when the output is larger than the picture on screen, both ways', () => {
+  const p1080 = { w: 1920, h: 1080 };
+  assert.equal(chainCost(A, 960, 540, 2, p1080), chainCost(A, 960, 540, 2), '2x fills a 1080p picture: no shrink');
+  assert.ok(chainCost(A, 960, 540, 4, p1080) > chainCost(A, 960, 540, 4), '4x into 1080p shrinks');
+  assert.equal(chainCost({ ...A, antialias: false }, 960, 540, 4, p1080), chainCost(A, 960, 540, 4), 'anti-aliasing off: the browser shrinks');
+  assert.equal(chainCost(A, 960, 540, 4, { w: 3840, h: 1080 }), chainCost(A, 960, 540, 4), 'shrinking one way only keeps the plain path');
+  // A smaller picture: fewer pixels to write, but each reads more, so the shrink still costs more.
+  const shrink = (shown: { w: number; h: number }) => chainCost(A, 960, 540, 4, shown) - chainCost(A, 960, 540, 4);
+  assert.ok(shrink({ w: 960, h: 540 }) < shrink(p1080) * 2 && shrink({ w: 960, h: 540 }) > 0);
+});
+
 test('prediction: a measured scale is used as measured', () => {
   assert.equal(predictAt(4, m([2, 5], [4, 9]), cost), 9);
   assert.equal(predictAt(4, m(), cost), null);

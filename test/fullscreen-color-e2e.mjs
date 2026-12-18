@@ -110,6 +110,12 @@ try {
     await wait(400);
   };
   const caption = async () => textOf((await find(['ccap']))[0].node).replace(/\s+/g, ' ');
+  /** The value of `get` once `ok` holds, or after `ms`: a busy page (a slow GPU drawing the video) can take longer than a fixed wait. */
+  const until = async (get, ok, ms = 3000) => {
+    let v = await get();
+    for (const end = Date.now() + ms; !ok(v) && Date.now() < end; v = await get()) await wait(100);
+    return v;
+  };
 
   await click(['toggle']);
   const panel = (await find(['panel']))[0];
@@ -118,36 +124,41 @@ try {
   await click(['ftab'], 'color');
   check('the color tab opens', (await find(['ftab'], 'color'))[0]?.a['aria-selected'] === 'true');
   const graph = (await find(['graph']))[0];
-  check('the status box keeps its graph on the color tab', !!graph && (await box(graph.node)).h > 0);
+  // Without GPU timer queries (Firefox, or a browser without the extension for them) the menu hides
+  // its graph on both tabs on purpose (fullscreen-menu.ts paintPerf): nothing to measure, then.
+  const graphHidden = /display:\s*none/.test(graph?.a.style ?? '');
+  check('the status box keeps its graph on the color tab', !!graph && (graphHidden || (await box(graph.node)).h > 0),
+    graphHidden ? 'graph hidden: no GPU timer in this browser' : '');
   check('caption says where colors go', /colors on\s*upscaled only/.test(await caption()), await caption());
 
   await click(['pr'], 'moody');
-  let c = await color();
+  const named = (name) => (v) => v?.profiles.find((p) => p.id === v.profile)?.name === name;
+  let c = await until(color, named('moody'));
   const moody = c.profiles.find((p) => p.name === 'moody');
   check('clicking a profile picks it and applies its values', c.profile === moody.id && JSON.stringify(c.values) === JSON.stringify(moody.v), c.profile);
   const sel = (await find(['pr'])).find((x) => x.a['aria-checked'] === 'true');
   check('the picked profile is marked', !!sel && textOf(sel.node).includes('moody'));
 
   await page.keyboard.press('3');
-  await wait(400);
-  c = await color();
+  c = await until(color, (v) => v?.profile === v?.profiles[2].id);
   check('key 3 picks the third profile', c.profile === c.profiles[2].id, c.profile);
 
   await click(['chip'], 'always');
-  c = await color();
+  c = await until(color, (v) => v?.always === true);
   check('the always chip turns "always" on', c.always === true);
-  check('caption follows: every video', (await caption()).includes('every video'), await caption());
+  const capAlways = await until(caption, (t) => t.includes('every video'));
+  check('caption follows: every video', capAlways.includes('every video'), capAlways);
   await click(['chip'], 'always');
 
   await click(['chip'], 'colors');
-  c = await color();
+  c = await until(color, (v) => v?.on === false);
   check('the colors chip turns colors off', c.on === false);
   check('colors off: the profiles are out of reach', (await find(['pcols']))[0].a.inert !== undefined);
   await page.keyboard.press('2');
   await wait(400);
   check('colors off: number keys do nothing', (await color()).profile === c.profile);
   await click(['chip'], 'colors');
-  check('the colors chip turns colors back on', (await color()).on === true);
+  check('the colors chip turns colors back on', (await until(color, (v) => v?.on === true)).on === true);
 
   await setSource(false);
   await wait(1200);
@@ -185,7 +196,7 @@ try {
   check('profile limit: all 16 profiles listed, the 14-letter names whole and inside the menu', rows.length >= 16 && cut.length === 0, `${rows.length} rows; cut: ${cut.join(' | ')}`);
 
   await click(['pr'], 'sunlit');
-  c = await color();
+  c = await until(color, named('sunlit'));
   check('profile limit: a click on a profile still counts', c.profiles.find((p) => p.id === c.profile)?.name === 'sunlit', c.profile);
 
   check('the page stayed fullscreen', await page.evaluate(() => !!document.fullscreenElement));

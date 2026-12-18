@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Auto upscale no longer tries 4x on a GPU that cannot hold it, only to
+  stutter and step back down. Since 1.4.0 a picture bigger than the player
+  is shrunk to fit (anti-alias), and the estimate of what 4x would cost left
+  that shrink out, so it came out about 20% low.
+
 ## 1.4.1 (2026-12-18)
 
 ### Fixed
