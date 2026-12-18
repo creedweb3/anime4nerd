@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.1 (2026-12-18)
 
 ### Fixed
 - DRM-protected videos (Netflix, Crunchyroll and other paid services) no
