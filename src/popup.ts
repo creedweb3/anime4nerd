@@ -336,6 +336,14 @@ function cardState(v: VideoInfo): CardState {
   }
 }
 
+/** A site's name from its host, for the DRM banner: "www.netflix.com" -> "Netflix". IPs and one-label hosts stay as they are. */
+function siteLabel(host: string): string {
+  const parts = host.replace(/^www\./, '').split('.');
+  if (parts.length < 2 || /^\d+$/.test(parts[parts.length - 1])) return host;
+  const name = parts[parts.length - 2];
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
 /** A few plain words for why a video cannot be upscaled; the full message stays in the tooltip. Unknown reasons: their first clause. */
 function shortReason(message: string): string {
   if (/DRM/.test(message)) return 'the video is DRM-protected';
@@ -705,7 +713,10 @@ async function refresh() {
     // The open video is DRM-protected: a banner over the controls, which dim (they still work: they
     // are the settings for every video, just not for this one).
     const drm = !reader && !!open?.v.drm;
-    if (drm) setText($('#drm-host'), tabHost || open!.v.frameHost);
+    if (drm) {
+      setText($('#drm-host'), siteLabel(tabHost || open!.v.frameHost));
+      setTip($('#drm'), 'It plays normally, but no extension can upscale it: the site keeps its picture out of reach.');
+    }
     $('#drm').hidden = !drm;
     document.body.classList.toggle('drm', drm);
     // Colors only reach videos: a manga page with no video gets no folder tabs, only the upscale side.
