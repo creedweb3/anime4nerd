@@ -573,7 +573,7 @@ function wireSwitches() {
 }
 
 // --- tabs -------------------------------------------------------------------------------------
-type Tab = 'upscale' | 'color';
+type Tab = 'upscale' | 'color' | 'screen';
 
 function selectTab(t: Tab) {
   document.body.dataset.tab = t;

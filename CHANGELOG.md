@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+- Screen fit, for screens shaped unlike the video (an ultrawide showing a
+  16:9 episode): in fullscreen, keep the whole picture with black bars
+  (Original), zoom until the bars are gone (Zoom to fill), or stretch it to
+  the screen (Stretch to fill). It only shows up when the shapes differ: as
+  a row in the fullscreen menu and a "screen" tab in the popup. Subtitles
+  stay on the visible part of the picture.
+
 ### Fixed
 - Auto upscale no longer tries 4x on a GPU that cannot hold it, only to
   stutter and step back down. Since 1.4.0 a picture bigger than the player

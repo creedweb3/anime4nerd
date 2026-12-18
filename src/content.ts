@@ -5,7 +5,7 @@
 // rebuild on resize, fall back to plain video on any GPU error.
 
 import {
-  Message, Settings, Sources, Status, Suggest, VideoInfo, chainKey,
+  Message, ScreenFit, Settings, Sources, Status, Suggest, VideoInfo, chainKey,
   loadSettings, loadSources, onLoadCapLifted, onSettingsChanged, onSourcesChanged, requestedScale, sourceKey,
 } from './settings';
 import type { Anime4kRenderer } from './gpu';
@@ -53,6 +53,13 @@ const DRM_MESSAGE = 'This video is DRM-protected (as on Netflix or Crunchyroll),
 
 declare global { interface Window { __a4kLoaded?: boolean } }
 let nextId = 1;
+/** The video shown fullscreen (the fullscreen menu's video): the one the screen fit setting applies to. */
+let fitTarget: VideoUpscaler | null = null;
+
+/** object-fit for a screen fit choice: zoom crops to fill like 'cover', stretch fills like 'fill'. */
+function screenFitCss(fit: ScreenFit): string | null {
+  return fit === 'zoom' ? 'cover' : fit === 'stretch' ? 'fill' : null;
+}
 
 class VideoUpscaler {
   readonly video: HTMLVideoElement;
@@ -88,6 +95,8 @@ class VideoUpscaler {
 
   /** Our copy of the browser's own subtitles (see paintCues). */
   private cues: HTMLDivElement | null = null;
+  /** The canvas's clip-path insets (top right bottom left, px) from the last layout: the picture's hidden edges. */
+  private clip = [0, 0, 0, 0];
 
   private readonly cueTracks = new WeakSet<TextTrack>();
 
@@ -347,9 +356,11 @@ class VideoUpscaler {
     // measured time no longer predicts anything (a new upscale choice keeps it).
     if (chainChanged) this.liftCap();
     if (chainKey(s) !== chainKey(this.settings)) this.measured = new Map();
+    const fitChanged = s.screenFit !== this.settings.screenFit;
     this.settings = s;
     if (chainChanged || this.mangaOnly()) this.teardown();
     this.sync();
+    if (fitChanged && this === fitTarget) this.layout();
   }
 
   /** Mode 'manga': videos are left alone. */
@@ -724,8 +735,16 @@ class VideoUpscaler {
       this.cues = box;
     }
     if (box.previousElementSibling !== c) c.insertAdjacentElement('afterend', box);
-    for (const k of ['left', 'top', 'width', 'height', 'clipPath', 'zIndex'] as const) box.style[k] = c.style[k];
-    box.style.fontSize = `${Math.max(CUE_MIN_PX, parseFloat(c.style.height) * CUE_FONT_SHARE)}px`;
+    // Over the part of the picture that shows: a zoomed or cover-fitted picture is cut at its edges,
+    // and subtitles placed by the whole picture would land in the cut-off part.
+    const [ct, cr, cb, cl] = this.clip;
+    const shownH = parseFloat(c.style.height) - ct - cb;
+    box.style.left = `${parseFloat(c.style.left) + cl}px`;
+    box.style.top = `${parseFloat(c.style.top) + ct}px`;
+    box.style.width = `${parseFloat(c.style.width) - cl - cr}px`;
+    box.style.height = `${shownH}px`;
+    box.style.zIndex = c.style.zIndex;
+    box.style.fontSize = `${Math.max(CUE_MIN_PX, shownH * CUE_FONT_SHARE)}px`;
     // Cues with their own placement go where they ask; the rest stack at the bottom centre.
     const stack = document.createElement('div');
     stack.className = 'a4k-stack';
@@ -757,6 +776,13 @@ class VideoUpscaler {
     box.hidden = false;
   }
 
+  /** The part of the canvas that shows on screen: its box less the clip-path insets (see layout). */
+  private shownRect(c: HTMLCanvasElement): DOMRect {
+    const r = c.getBoundingClientRect();
+    const [t, rt, b, l] = this.clip;
+    return new DOMRect(r.left + l, r.top + t, Math.max(0, r.width - l - rt), Math.max(0, r.height - t - b));
+  }
+
   /**
    * Height in px of the player's control bar over the bottom of the picture, while it is visible;
    * 0 when hidden or absent. A control bar here is something drawn over the video along the bottom
@@ -766,7 +792,7 @@ class VideoUpscaler {
     const v = this.video;
     if (!v.isConnected) return 0; // a removed video's root is itself: no elementsFromPoint
     const root = v.getRootNode() as Document | ShadowRoot;
-    const r = c.getBoundingClientRect();
+    const r = this.shownRect(c);
     if (r.height < 50) return 0;
     let top = r.bottom;
     for (const fx of [0.2, 0.5, 0.8]) {
@@ -796,7 +822,7 @@ class VideoUpscaler {
     const v = this.video;
     if (!v.isConnected) return false; // a removed video's root is itself: no elementsFromPoint
     const root = v.getRootNode() as Document | ShadowRoot;
-    const r = c.getBoundingClientRect();
+    const r = this.shownRect(c);
     // Rows reach close to the edges: control bars and subtitles sit in the bottom tenth.
     const rows = [0.04, 0.25, 0.5, 0.75, 0.88, 0.96];
     const cols = [0.06, 0.3, 0.5, 0.7, 0.94];
@@ -947,9 +973,19 @@ class VideoUpscaler {
   private shownPx(): { w: number; h: number } {
     const v = this.video;
     const r = v.getBoundingClientRect();
-    const { w, h } = paintedSize(getComputedStyle(v).objectFit, r.width, r.height, v.videoWidth, v.videoHeight);
+    // The fullscreen video's screen fit (zoom, stretch) is the size it is painted and shrunk to.
+    const { w, h } = paintedSize(this.objectFit(getComputedStyle(v)).fit, r.width, r.height, v.videoWidth, v.videoHeight);
     const dpr = window.devicePixelRatio || 1;
     return { w: w * dpr, h: h * dpr };
+  }
+
+  /**
+   * How the picture fills the video's box: the page's own object-fit and object-position, or, for
+   * the fullscreen video, the screen fit setting (zoom and stretch are centred).
+   */
+  private objectFit(cs: CSSStyleDeclaration): { fit: string; position: string } {
+    const own = this === fitTarget ? screenFitCss(this.settings.screenFit) : null;
+    return own ? { fit: own, position: '50% 50%' } : { fit: cs.objectFit, position: cs.objectPosition };
   }
 
   private layout() {
@@ -978,8 +1014,9 @@ class VideoUpscaler {
     const boxT = px(cs.borderTopWidth) + px(cs.paddingTop);
     const bw = vr.width - boxL - px(cs.borderRightWidth) - px(cs.paddingRight);
     const bh = vr.height - boxT - px(cs.borderBottomWidth) - px(cs.paddingBottom);
-    const { w: pw, h: ph } = paintedSize(cs.objectFit, bw, bh, v.videoWidth, v.videoHeight);
-    const [posX, posY] = cs.objectPosition.split(' ');
+    const fit = this.objectFit(cs);
+    const { w: pw, h: ph } = paintedSize(fit.fit, bw, bh, v.videoWidth, v.videoHeight);
+    const [posX, posY] = fit.position.split(' ');
     const ox = objectOffset(posX, bw - pw);
     const oy = objectOffset(posY, bh - ph);
     if (!host && pageLevel(box) && getComputedStyle(box).position === 'static') {
@@ -998,8 +1035,10 @@ class VideoUpscaler {
     this.renderer?.setDisplaySize(pw * dpr, ph * dpr);
     // object-fit: cover (or none) paints past the content box; clip the canvas to it like the video.
     // inset() order: top right bottom left.
-    const clip = [-oy, ox + pw - bw, oy + ph - bh, -ox].map((n) => Math.max(0, n));
+    // Under a hundredth of a pixel is float noise (contain in an odd-sized box), not a cut edge.
+    const clip = [-oy, ox + pw - bw, oy + ph - bh, -ox].map((n) => (n > 0.01 ? n : 0));
     c.style.clipPath = clip.some((n) => n > 0) ? `inset(${clip.map((n) => `${n}px`).join(' ')})` : '';
+    this.clip = clip;
     // Same stacking level as the video: the canvas sits right after it in the DOM, so it paints over
     // the video but under anything the player draws on top (controls, menus, subtitles).
     const z = cs.zIndex;
@@ -1509,7 +1548,16 @@ function syncMenu() {
   if (stopped) return;
   tellFrames();
   const videosOff = settings?.mode === 'manga';
-  menu.mount(videosOff ? null : fullscreenTarget()?.container ?? null);
+  const target = videosOff ? null : fullscreenTarget();
+  menu.mount(target?.container ?? null);
+  // The screen fit setting follows the fullscreen video: lay out the one leaving and the one entering.
+  const fit = target?.u ?? null;
+  if (fit !== fitTarget) {
+    const was = fitTarget;
+    fitTarget = fit;
+    was?.relayout();
+    fit?.relayout();
+  }
 }
 
 chrome.runtime.onMessage.addListener((msg: Message, _sender, respond) => {

@@ -11,6 +11,36 @@ export function requestedScale(u: Upscale): number | null {
   return u === 'auto' ? null : parseInt(u, 10);
 }
 
+/**
+ * How the upscaled picture fills a fullscreen view whose shape differs from the video's (an
+ * ultrawide screen, a 4:3 episode): the whole picture with bars, cropped to fill, or stretched to fill.
+ */
+export type ScreenFit = 'original' | 'zoom' | 'stretch';
+export const SCREEN_FITS: { value: ScreenFit; label: string; description: string }[] = [
+  { value: 'original', label: 'original', description: 'whole picture, black bars on the sides' },
+  { value: 'zoom', label: 'zoom to fill', description: 'fills the screen, cuts some top and bottom' },
+  { value: 'stretch', label: 'stretch to fill', description: 'fills the screen, everything a bit wider' },
+];
+
+/** Shapes further apart than this (2%) count as different: the screen fit options are offered. */
+const SHAPE_TOLERANCE = 0.02;
+
+/** True when a w x h screen and a vw x vh video differ in shape, so the screen fit options apply. */
+export function shapesDiffer(w: number, h: number, vw: number, vh: number): boolean {
+  if (!w || !h || !vw || !vh) return false;
+  return Math.abs(Math.log((w / h) / (vw / vh))) > Math.log(1 + SHAPE_TOLERANCE);
+}
+
+/** The screen's shape as a short label: "21:9", "16:9", or the ratio to one decimal ("2.4:1"). */
+export function shapeLabel(w: number, h: number): string {
+  const r = w / h;
+  for (const [a, b] of [[16, 9], [16, 10], [4, 3], [21, 9], [32, 9], [5, 4], [3, 2]]) {
+    if (Math.abs(r / (a / b) - 1) < 0.03) return `${a}:${b}`;
+  }
+  // 21:9 monitors are really 64:27 (2.37) or 43:18 (2.39): the 3% above catches them.
+  return `${r.toFixed(1)}:1`;
+}
+
 export type FrameVerdict = 'ok' | 'warn' | 'bad';
 export const VERDICT_TEXT: Record<FrameVerdict, string> = { ok: 'keeping up', warn: 'near limit', bad: 'dropping frames' };
 
@@ -55,6 +85,8 @@ export interface Settings {
   upscale: Upscale;
   /** Shrink an upscale larger than the screen with a proper filter (gpu.ts setDisplaySize); on unless turned off. */
   antialias: boolean;
+  /** Fullscreen on a screen shaped unlike the video: bars, zoom or stretch (see ScreenFit). */
+  screenFit: ScreenFit;
 }
 
 /** Everything that changes the shader chain; a renderer is rebuilt when this changes. */
@@ -82,6 +114,7 @@ export function normalize(raw: unknown): Settings {
     darkenLines: t.darkenLines === true,
     thinLines: t.thinLines === true,
     antialias: t.antialias !== false,
+    screenFit: SCREEN_FITS.some((f) => f.value === t.screenFit) ? (t.screenFit as ScreenFit) : 'original',
     // 16x and 32x were removed (impractical): an old choice of either becomes the largest left.
     upscale: UPSCALES.includes(t.upscale as Upscale) ? (t.upscale as Upscale) : ['16x', '32x'].includes(t.upscale as string) ? '8x' : 'auto',
   };
