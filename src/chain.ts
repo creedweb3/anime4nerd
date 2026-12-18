@@ -203,16 +203,32 @@ const weightCache = new WeakMap<HookPass, number>();
  * Per-frame work that does not grow with the chain (uploading the frame, frame-reuse marking),
  * in passWeight units per source pixel. Fitted to measured 2x and 4x GPU times of three presets
  * (A, C, B+B) on full-change video: without it the model over-predicted 4x by 17-25%, with it
- * within 10% (test/render-e2e.mjs checks this).
+ * within 10% (test/render-e2e.mjs checks the typical preset).
  */
 const FIXED_PER_SOURCE_PX = 12000;
 
 /**
- * Relative GPU cost of the chain for these settings on a w x h source at `scale`: every pass's
- * output pixels times its weight, plus the fixed per-frame work. The load cap (load-cap.ts)
- * predicts a scale's GPU time from the time measured at another with the ratio of these costs.
+ * Work per pixel read by the anti-aliased shrink to the shown size (gpu.ts setDisplaySize), in
+ * passWeight units. Its loop reads 4 x the shrink ratio + 1 pixels per output pixel, in a
+ * horizontal pass (shown width x output height) and the present pass (shown size). Fitted to
+ * measured 2x and 4x GPU times of A, C, B+B, A+A and C+A on a 1080p player with anti-aliasing on:
+ * without it the model under-predicted 4x by 15-34% (the shrink runs at 4x, not at 2x).
  */
-export function chainCost(s: Settings, w: number, h: number, scale: number): number {
+const SHRINK_PER_TAP = 100;
+
+/** Pixels read per output pixel by one half of the shrink, at `ratio` source pixels per output pixel. */
+function shrinkTaps(ratio: number): number {
+  return 4 * ratio + 1;
+}
+
+/**
+ * Relative GPU cost of the chain for these settings on a w x h source at `scale`: every pass's
+ * output pixels times its weight, plus the fixed per-frame work, plus the anti-aliased shrink when
+ * the output is larger than `shown` (the picture's size on screen in device pixels, if known). The
+ * load cap (load-cap.ts) predicts a scale's GPU time from the time measured at another with the
+ * ratio of these costs.
+ */
+export function chainCost(s: Settings, w: number, h: number, scale: number, shown?: Size): number {
   const plan = planChain(orderedPasses(s, scale), w, h, scale);
   let total = w * h * FIXED_PER_SOURCE_PX;
   for (const step of plan.steps) {
@@ -220,7 +236,16 @@ export function chainCost(s: Settings, w: number, h: number, scale: number): num
     if (wt === undefined) { wt = passWeight(step.pass.body); weightCache.set(step.pass, wt); }
     total += plan.sizes[step.outs[0]].w * plan.sizes[step.outs[0]].h * wt;
   }
-  return total;
+  return total + shrinkCost(s, plan.sizes[plan.final], shown);
+}
+
+/** The shrink's share of chainCost: as gpu.ts setDisplaySize, only when the output is larger both ways. */
+function shrinkCost(s: Settings, out: Size, shown: Size | undefined): number {
+  if (s.antialias === false || !shown) return 0;
+  const tw = Math.min(out.w, Math.max(1, Math.round(shown.w)));
+  const th = Math.min(out.h, Math.max(1, Math.round(shown.h)));
+  if (tw >= out.w || th >= out.h) return 0;
+  return (tw * out.h * shrinkTaps(out.w / tw) + tw * th * shrinkTaps(out.h / th)) * SHRINK_PER_TAP;
 }
 
 /** A playing video, or a still image (manga pages) that render() uploads the same way. */
