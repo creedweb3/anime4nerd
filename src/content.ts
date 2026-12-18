@@ -243,7 +243,9 @@ class VideoUpscaler {
       enabled: this.enabled,
       colorOnly: this.builtColorOnly && !!this.renderer,
       status: this.status,
-      message: this.message.slice(0, 200),
+      // A protected video says why also while off, so the popup can explain before it is switched on.
+      message: (this.drm ? DRM_MESSAGE : this.message).slice(0, 200),
+      drm: this.drm,
       stats: this.currentStats(),
       loadCapped: !!this.renderer && this.scale < this.rawScale(),
       media: mediaSessionMeta(),

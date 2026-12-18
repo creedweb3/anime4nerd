@@ -6,7 +6,9 @@
 - DRM-protected videos (Netflix, Crunchyroll and other paid services) no
   longer flash or go black with audio still playing. The browser gives
   extensions only black frames of such videos, so the extension now leaves
-  them alone and the popup shows "Not possible: the video is DRM-protected".
+  them alone. The popup says so in a banner over the controls, which dim,
+  and the video's card reads "the video is DRM-protected" whether upscaling
+  is switched on or off.
 
 ## 1.4.0 (2026-12-08)
 

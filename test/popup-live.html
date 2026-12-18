@@ -38,6 +38,7 @@
   // only an all-frames executeScript reports it.
   const UNLISTED = q.get('unlisted') === '1';
   const HIDDEN_FRAME = 7;
+  const DRM = q.get('drm') === '1';
   if (PROFILES) {
     const v = { brightness: 1, contrast: 1.05, saturation: 1.1, gamma: 1, vibrance: 1, temperature: 0, tint: 0, deband: 0, grain: 0 };
     const name = (i) => (q.get('names') === 'long' ? `WMWMWMWMWMW${String(i + 1).padStart(3, '0')}` : `look ${i + 1}`); // long: PROFILE_NAME_MAX wide letters
@@ -78,10 +79,13 @@
       id: 'player.example#1', key: 'player.example::blob:', frameHost: 'player.example', mediaHost: 'blob:',
       width: 1920, height: 1080, playing: true, sourceFps: 23.976, enabled,
       // blocked=1: a cross-origin video the site does not let the extension read.
-      ...(q.get('blocked') && enabled
+      // drm=1: a DRM-protected video (Netflix, Crunchyroll): never drawn, reported whether on or off.
+      ...(DRM
+        ? { status: enabled ? 'Unavailable' : 'Off', drm: true, message: 'This video is DRM-protected (as on Netflix or Crunchyroll), so the browser does not let extensions read its picture. Normal playback is available.' }
+        : q.get('blocked') && enabled
         ? { status: 'Unavailable', message: 'This video source does not allow browser upscaling (cross-origin without CORS). Normal playback is available.' }
         : { status: enabled ? 'Active' : 'Off', message: '' }),
-      stats: enabled ? { gpuMs: FIREFOX ? null : samples[samples.length - 1], samples: FIREFOX ? [] : samples.slice(), cpuMs: 0.4, fps: 23.976, passes: 9, textureBytes: 96 * 1048576, outputWidth: 3840, outputHeight: 2160, timerSupported: !FIREFOX, sourceFps: 23.976 } : null,
+      stats: enabled && !DRM ? { gpuMs: FIREFOX ? null : samples[samples.length - 1], samples: FIREFOX ? [] : samples.slice(), cpuMs: 0.4, fps: 23.976, passes: 9, textureBytes: 96 * 1048576, outputWidth: 3840, outputHeight: 2160, timerSupported: !FIREFOX, sourceFps: 23.976 } : null,
       media: null,
     };
   }

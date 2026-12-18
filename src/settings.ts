@@ -192,6 +192,7 @@ export interface VideoInfo {
   status: Status;
   message: string;
   loadCapped?: boolean; // running below the wanted scale because the GPU could not keep up (load-cap.ts)
+  drm?: boolean; // DRM-protected, also while off: the browser gives extensions only black frames of it (content.ts)
   stats: {
     gpuMs: number | null; samples: number[]; cpuMs: number; fps: number; passes: number;
     textureBytes: number; outputWidth: number; outputHeight: number; timerSupported: boolean;
