@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Screen fit, for screens shaped unlike the video (an ultrawide showing a
+  16:9 episode): in fullscreen, keep the whole picture with black bars
+  (Original), zoom until the bars are gone (Zoom to fill), or stretch it to
+  the screen (Stretch to fill). It only shows up when the shapes differ: as
+  a row in the fullscreen menu and a "screen" tab in the popup. Subtitles
+  stay on the visible part of the picture.
+
 ## 1.4.1 (2026-12-18)
 
 ### Fixed
