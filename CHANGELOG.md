@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.5.0 (2026-12-19)
 
 ### Added
 - Screen fit, for screens shaped unlike the video (an ultrawide showing a

@@ -17,6 +17,7 @@ What you get
 • Upscale factor: auto (4× when a small video is shown large), or 2× up to 8×, capped to what your GPU can hold
 • Anti-alias (on by default): when the upscale is bigger than the player, it is shrunk with a proper filter, so thin lines stay smooth instead of shimmering
 • Fullscreen menu: change preset, line effects and upscale factor without leaving fullscreen, including embedded players and F11
+• Screen fit for ultrawide and other screens shaped unlike the video: keep the black bars (Original), zoom to fill, or stretch to fill; only offered when the shapes differ
 • Works on embedded players too (videos inside iframes are found automatically)
 • Live performance panel: GPU % per frame, ms, output fps, late frames, 2-second graph
 • Per-site switch that is remembered, so the next episode is already upscaled
