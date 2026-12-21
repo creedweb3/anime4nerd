@@ -49,14 +49,16 @@ out vec4 o;
 void main() {
   ivec2 last = textureSize(u_cur, 0) - 1;
   ivec2 base = ivec2(gl_FragCoord.xy) * ${TILE};
-  bool changed = false;
   for (int y = 0; y < ${TILE}; y++) {
     for (int x = 0; x < ${TILE}; x++) {
       ivec2 p = min(base + ivec2(x, y), last);
-      if (texelFetch(u_cur, p, 0) != texelFetch(u_prev, p, 0)) changed = true;
+      if (texelFetch(u_cur, p, 0) != texelFetch(u_prev, p, 0)) {
+        o = vec4(1.0);
+        return;
+      }
     }
   }
-  o = vec4(changed ? 1.0 : 0.0);
+  o = vec4(0.0);
 }`;
 
 // Grows the changed blocks into two masks: r = a change within u_near blocks, g = within

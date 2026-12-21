@@ -61,13 +61,54 @@ const ANIME4K_SHADERS: Record<string, string> = {
   'Anime4K_Thin_HQ.glsl': thinHQ,
 };
 
+let appleSiliconCache: boolean | null = null;
+
+function isAppleSilicon(): boolean {
+  if (appleSiliconCache !== null) return appleSiliconCache;
+  appleSiliconCache = false;
+  try {
+    if (typeof document === 'undefined') return false;
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl2') as WebGL2RenderingContext | null;
+    if (!gl) return false;
+    try {
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      const renderer = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) ?? '') : '';
+      appleSiliconCache = /Apple (?:M\d|GPU)\b/.test(renderer);
+    } finally {
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+    }
+  } catch { /* default path */ }
+  return appleSiliconCache;
+}
+
+/** The one browser/hardware combination where the VL nets cannot hold frame rate. */
+export function isFirefoxAppleSilicon(): boolean {
+  return typeof __FIREFOX__ !== 'undefined' && __FIREFOX__ && isAppleSilicon();
+}
+
+function useFastM(): boolean {
+  if ((globalThis as any).__a4kFast === true) return true;
+  if ((globalThis as any).__a4kFast === false) return false;
+  try {
+    const v = localStorage.getItem('a4k-fast');
+    if (v !== null) return v === '1';
+  } catch { /* sandboxed */ }
+  return isFirefoxAppleSilicon();
+}
+
 /** Standard Anime4K mpv preset chains (file names): one x2 step, plus an extra (M) x2 step per doubling beyond 2x. */
 function anime4kFiles(s: Settings, scale: number): string[] {
   const p: Preset = s.preset;
+  const fast = useFastM();
   const files = ['Anime4K_Clamp_Highlights.glsl'];
-  if (p === 'A' || p === 'AA') files.push('Anime4K_Restore_CNN_VL.glsl');
-  if (p === 'B' || p === 'BB') files.push('Anime4K_Restore_CNN_Soft_VL.glsl');
-  files.push(p === 'C' || p === 'CA' ? 'Anime4K_Upscale_Denoise_CNN_x2_VL.glsl' : 'Anime4K_Upscale_CNN_x2_VL.glsl');
+  if (p === 'A' || p === 'AA') files.push(fast ? 'Anime4K_Restore_CNN_M.glsl' : 'Anime4K_Restore_CNN_VL.glsl');
+  if (p === 'B' || p === 'BB') files.push(fast ? 'Anime4K_Restore_CNN_Soft_M.glsl' : 'Anime4K_Restore_CNN_Soft_VL.glsl');
+  files.push(
+    p === 'C' || p === 'CA'
+      ? (fast ? 'Anime4K_Upscale_CNN_x2_M.glsl' : 'Anime4K_Upscale_Denoise_CNN_x2_VL.glsl')
+      : (fast ? 'Anime4K_Upscale_CNN_x2_M.glsl' : 'Anime4K_Upscale_CNN_x2_VL.glsl'),
+  );
   if (p === 'AA' || p === 'CA') files.push('Anime4K_Restore_CNN_M.glsl');
   if (p === 'BB') files.push('Anime4K_Restore_CNN_Soft_M.glsl');
   for (let k = scale; k > 2; k /= 2) files.push('Anime4K_Upscale_CNN_x2_M.glsl');

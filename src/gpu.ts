@@ -9,6 +9,7 @@ import {
 } from './chain';
 import { decodedSize, uploadSize } from './video-size';
 import { REDRAW, createFrameReuse, differenceRadius } from './gpu-reuse';
+import { canUseWebGPU, createWebGpuRenderer } from './gpu-webgpu';
 import type { ColorValues } from './color';
 
 export type { Anime4kRenderer, RenderSource, RenderStats } from './chain';
@@ -311,6 +312,13 @@ export async function createAnime4kRenderer(
 ): Promise<Anime4kRenderer> {
   const { w, h } = video instanceof ImageBitmap ? { w: video.width, h: video.height } : uploadSize(video);
   if (!w || !h) throw new Error('Waiting for video dimensions.');
+  if (canUseWebGPU(settings, opts)) {
+    try {
+      return await createWebGpuRenderer(video, canvas, settings, onError, wantScale);
+    } catch (e) {
+      console.warn('[anime4nerd] WebGPU fallback to WebGL2:', e);
+    }
+  }
   try {
     return await buildRenderer(video, canvas, settings, onError, opts.colorOnly ? 1 : wantScale, w, h, opts);
   } catch (e) {
