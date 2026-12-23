@@ -1,6 +1,7 @@
-// The popup's folder tabs (upscale · color) and the color tab: fourteen sliders, the profile menu
-// in the color head, the colors on/off switch, the HDR output group (three sliders and the measured
-// screen maximum, kept outside the profiles; not in the Firefox build, which cannot draw past white) and "also use colors when not upscaled". The state
+// The popup's folder tabs (upscale · color · hdr · screen) and two of them. The color tab: fourteen
+// sliders in four groups, the profile menu in its head, the colors on/off switch and "also use
+// colors when not upscaled". The hdr tab: HDR output (three sliders and the measured screen maximum,
+// kept outside the profiles; not in the Firefox build, which cannot draw past white). The state
 // lives in chrome.storage.local (color.ts); the content script applies `values`.
 
 import {
@@ -216,22 +217,38 @@ function showHdr() {
 }
 
 /**
- * HDR output needs an HDR display (Windows: HDR on in display settings) and a browser that can
- * draw brighter than white (Chrome's WebGPU canvas). The note under the group says which is missing.
+ * HDR output needs a display in HDR mode (Windows: HDR on in display settings) and a browser that
+ * can draw brighter than white (Chrome's WebGPU canvas). The note in the hdr tab's head says which
+ * is missing, its tooltip how to fix it.
  */
-function hdrSupport(): { ok: boolean; why: string } {
-  if (!('gpu' in navigator)) return { ok: false, why: 'this browser cannot draw HDR' };
-  if (!matchMedia('(dynamic-range: high)').matches) return { ok: false, why: 'this screen is not in HDR mode' };
-  return { ok: true, why: '' };
+function hdrSupport(): { ok: boolean; why: string; tip: string } {
+  if (!('gpu' in navigator)) return { ok: false, why: 'needs Chrome, Edge or Brave', tip: 'HDR output draws with WebGPU, which this browser does not have' };
+  if (!matchMedia('(dynamic-range: high)').matches) {
+    // The browser only says whether the screen is in HDR mode now, not whether it can be. A
+    // measured maximum above white means this screen showed HDR before, so HDR is just off.
+    const keep = 'Your settings are kept and start working once HDR is on';
+    return cur.hdr.hdrMax > 1
+      ? { ok: false, why: 'HDR is off: turn it on in display settings', tip: `This screen showed HDR when you measured it, but it is not in HDR mode now. Windows: Settings › Display › Use HDR. ${keep}` }
+      : { ok: false, why: 'needs an HDR screen with HDR on', tip: `The browser reports this screen is not in HDR mode. If it can show HDR, turn it on (Windows: Settings › Display › Use HDR). ${keep}` };
+  }
+  return { ok: true, why: '', tip: '' };
 }
 
 function paintHdrNote() {
   const note = document.getElementById('hdr-note');
   if (!note) return;
-  const { ok, why } = hdrSupport();
+  const { ok, why, tip } = hdrSupport();
   const on = cur.hdr.hdrPeak > 1;
-  note.textContent = !ok ? why : on ? 'brighter highlights on this screen' : 'off: set a peak above 1.0×';
-  note.classList.toggle('warn', !ok && on);
+  note.textContent = !ok ? why : !on ? 'off: set a peak above 1.0×' : !cur.on ? 'off: colors are switched off' : 'brighter highlights on this screen';
+  note.classList.toggle('bad', !ok);
+  if (tip) note.dataset.tip = tip; else delete note.dataset.tip;
+  // The tab's dot: only while a peak is set; green when it reaches the screen, else red.
+  const dot = document.getElementById('h-dot');
+  if (dot) {
+    dot.hidden = !on;
+    dot.classList.toggle('off', !ok || !cur.on);
+    dot.setAttribute('aria-label', ok && cur.on ? 'hdr in use' : 'hdr not in use');
+  }
   document.getElementById('hdr-group')?.classList.toggle('hdr-na', !ok);
   const max = document.getElementById('hdr-max');
   if (max) {
@@ -599,6 +616,7 @@ function paintSwitches() {
   always.classList.toggle('on', cur.always);
   alwaysState.textContent = cur.always ? 'currently: every video' : 'currently: upscaled videos only';
   paintDot();
+  paintHdrNote();
 }
 
 function wireSwitches() {
@@ -607,7 +625,7 @@ function wireSwitches() {
 }
 
 // --- tabs -------------------------------------------------------------------------------------
-type Tab = 'upscale' | 'color' | 'screen';
+type Tab = 'upscale' | 'color' | 'hdr' | 'screen';
 
 function selectTab(t: Tab) {
   document.body.dataset.tab = t;
@@ -622,7 +640,7 @@ function goTo(t: Tab) {
   ask(t, () => selectTab(t));
 }
 
-/** The performance verdict rides on the upscale tab: only its dot, in its colour; its words are the tooltip. */
+/** The performance verdict rides on the upscale tab: only its dot, in its colour; its words go to screen readers (no tooltip). */
 function mirrorVerdict() {
   const verdict = byQ<HTMLElement>('#verdict');
   const dot = byQ<HTMLElement>('#t-verdict');
@@ -630,7 +648,6 @@ function mirrorVerdict() {
     const words = (verdict.textContent ?? '').replace(/^●\s*/, '');
     dot.textContent = '●';
     dot.hidden = verdict.hidden;
-    dot.dataset.tip = words;
     dot.setAttribute('aria-label', words);
     dot.className = `t-verdict ${[...verdict.classList].filter((c) => c !== 'verdict').join(' ')}`;
   };
@@ -658,14 +675,28 @@ function onStored(s: ColorState) {
   paintAll();
 }
 
+/**
+ * The color tab's sliders in the order a photo editor groups them: light (brightness, contrast,
+ * gamma), tone (dark to bright), color (white balance, then strength, then hue), clean-up.
+ */
+const SLIDER_GROUPS: readonly (readonly ColorKey[])[] = [
+  ['brightness', 'contrast', 'gamma'],
+  ['blacks', 'shadows', 'highlights', 'whites'],
+  ['temperature', 'tint', 'vibrance', 'saturation', 'hue'],
+  ['deband', 'grain'],
+];
+
 export function initColorTab(): void {
   const list = byQ<HTMLElement>('#cs-list');
-  for (const k of COLOR_KEYS) {
-    sliders[k] = makeSlider(k, (key, v) => valuesChanged({ ...cur.values, [key]: v }, true));
-    list.append(sliders[k].el);
+  for (const [i, group] of SLIDER_GROUPS.entries()) {
+    if (i) list.append(Object.assign(document.createElement('div'), { className: 'cs-sep' }));
+    for (const k of group) {
+      sliders[k] = makeSlider(k, (key, v) => valuesChanged({ ...cur.values, [key]: v }, true));
+      list.append(sliders[k].el);
+    }
   }
   // Firefox has WebGPU but no extended tone mapping: HDR output cannot work there (hdr.ts hdrDisplay).
-  if (__FIREFOX__) byQ<HTMLElement>('#hdr-group').hidden = true;
+  if (__FIREFOX__) byQ<HTMLElement>('.c-tab[data-t="hdr"]').hidden = true;
   const hdrList = byQ<HTMLElement>('#hdr-list');
   for (const k of HDR_KEYS) {
     hdrSliders[k] = makeSlider(k, (key, v) => { persist({ hdr: { ...cur.hdr, [key]: v } }, true); paintHdrNote(); });

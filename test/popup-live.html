@@ -3,7 +3,7 @@
   The real popup, outside the extension: src/popup.html's markup, src/popup.css and the built
   dist/popup.js (which has the color tab), with a fake chrome.* that answers like a page playing
   one video. The color state (chrome.storage.local 'anime4k-color') is kept in this page's
-  localStorage, so profiles survive a reload. Hash: #tab=color|upscale. Nothing here talks to
+  localStorage, so profiles survive a reload. Hash: #tab=color|upscale|hdr. Nothing here talks to
   the extension.
   Query or hash: profiles=N starts with N saved color profiles (not kept; names=long gives
   them 14-letter names); pages=N plays a manga
@@ -148,7 +148,7 @@
   await new Promise((ok) => { l.onload = ok; l.onerror = ok; });
   document.body.replaceChildren(...doc.body.childNodes);
   for (const a of doc.body.attributes) document.body.setAttribute(a.name, a.value);
-  const firefox = /(^|[?&#])build=firefox(&|$)/.test(location.search + location.hash);
+  const firefox = /(^|[?&#])build=firefox([&#]|$)/.test(location.search + location.hash);
   if (firefox) window.browser = window.chrome; // the Firefox build calls browser.*
   await loadScript(`../${firefox ? 'dist-firefox' : 'dist'}/popup.js?${Date.now()}`);
   hookPage();
@@ -196,7 +196,7 @@ function hookPage() {
 function report() {
   requestAnimationFrame(() => {
     const b = document.body, cur = b.dataset.tab, h = {};
-    for (const t of ['upscale', 'color']) { b.dataset.tab = t; h[t] = b.scrollHeight; }
+    for (const t of ['upscale', 'color', 'hdr']) { b.dataset.tab = t; h[t] = b.scrollHeight; }
     b.dataset.tab = cur;
     parent.postMessage({ type: 'size', h: b.offsetHeight, w: b.offsetWidth, tabs: h, tab: cur }, '*');
   });

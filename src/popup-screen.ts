@@ -9,14 +9,12 @@ import { SCREEN_FITS, ScreenFit, Settings, VideoInfo, saveSettings, shapeLabel, 
 const byQ = <T extends Element>(sel: string) => document.querySelector(sel) as T;
 
 let tabBtn: HTMLButtonElement;
-let tabsEl: HTMLElement;
 let whyEl: HTMLElement;
 const tiles: HTMLButtonElement[] = [];
 
 /** Builds the three choices; call once, before the first paint. */
 export function initScreenTab(): void {
   tabBtn = byQ<HTMLButtonElement>('.c-tab[data-t="screen"]');
-  tabsEl = byQ<HTMLElement>('#c-tabs');
   whyEl = byQ<HTMLElement>('#fit-why');
   const list = byQ<HTMLElement>('#fit-list');
   for (const f of SCREEN_FITS) {
@@ -51,7 +49,6 @@ export function paintScreenTab(video: VideoInfo | null, s: Settings, noTabs: boo
   if (!tabBtn) return;
   const differ = !noTabs && !!video && shapesDiffer(screen.width, screen.height, video.width, video.height);
   tabBtn.hidden = !differ;
-  tabsEl.classList.toggle('three', differ);
   if (!differ && document.body.dataset.tab === 'screen') byQ<HTMLButtonElement>('.c-tab[data-t="upscale"]').click();
   if (differ) whyEl.textContent = `${shapeLabel(screen.width, screen.height)} screen · ${shapeLabel(video!.width, video!.height)} video`;
   for (const b of tiles) b.setAttribute('aria-checked', String(b.dataset.fit === s.screenFit));

@@ -7,8 +7,11 @@
   change one part of the picture's brightness without moving the rest
   (darker shadows with the highlights left alone, say), the way photo
   editors do. Saved profiles load as before; the new sliders start at 0.
-- HDR output (Chrome, on a display with HDR turned on): an "hdr output"
-  group in the color tab expands the upscaled picture's highlights past SDR
+  The color tab's sliders now sit in groups, as in a photo editor: light
+  (brightness, contrast, gamma), tone, color (temperature, tint, vibrance,
+  saturation, hue) and clean-up (deband, grain).
+- HDR output (Chrome, on a display with HDR turned on): a new "hdr" tab in
+  the popup expands the upscaled picture's highlights past SDR
   white, like RTX Video HDR does for a plain video (which cannot reach a
   picture the extension draws). It works on the whole picture, the way HDR
   is mastered: small highlights (glints, lamps) get the most, big bright

@@ -124,10 +124,10 @@ function showTip() {
   tipEl.style.top = '0';
   // An aria-label with the same words is already read: describing it again would say it twice.
   if (el.getAttribute('aria-label') !== text) el.setAttribute('aria-describedby', 'tip');
-  // Under the element, or above it when there is no room; never past an edge of the popup.
+  // Centred under the element, or above it when there is no room; never past an edge of the popup.
   const r = el.getBoundingClientRect();
   const box = document.body.getBoundingClientRect(); // the popup: body is as wide and as tall as its window
-  const left = Math.min(r.left, box.right - tipEl.offsetWidth - TIP_GAP);
+  const left = Math.min(r.left + (r.width - tipEl.offsetWidth) / 2, box.right - tipEl.offsetWidth - TIP_GAP);
   const below = r.bottom + TIP_GAP;
   const top = below + tipEl.offsetHeight + TIP_GAP <= box.bottom ? below : r.top - tipEl.offsetHeight - TIP_GAP;
   tipEl.style.left = `${Math.max(box.left + TIP_GAP, left)}px`;
