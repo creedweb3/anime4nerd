@@ -281,7 +281,7 @@ every state.
 ## Legal
 
 - Anime4K shaders: bloc97 and contributors, MIT (`src/shaders/LICENSE`).
-- Banner and before/after frame: "A snapshot from the 2012 demo release from the Morevna Project" by [Morevna Project](https://morevnaproject.org), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Cropped and upscaled for comparison.
+- Banner and before/after frame: *Bleach*, episode 266 (© Tite Kubo / Shueisha, TV Tokyo, dentsu, Pierrot), one 480p frame cropped and upscaled for comparison.
 - Extension code: MIT (`LICENSE`).
 - Anime4K shaders: MIT, bloc97 (`src/shaders/LICENSE`, `THIRD_PARTY_NOTICES.md`).
 - Privacy: `PRIVACY.md`. The extension sends no data about you; its only network requests are manga mode's downloads of the page images a manga reader shows. The popup's bug icon and the page shown after removal open optional forms on the website, which send only what you write, when you press send.

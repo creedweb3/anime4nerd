@@ -144,7 +144,7 @@ The compare and privacy slides are the same for both stores. Do not upload
 
 Screenshot captions:
 1. The popup on a video, with presets and upscale factor.
-2. Before / after: browser scaling vs Anime4K A+A with darken lines.
+2. Before / after: browser scaling vs Anime4K Mode A with thin and darken lines.
 3. Manga mode: pages upscaled once per chapter, with a page map.
 4. Color controls: ready-made looks and your own profiles.
 5. Privacy: the video never leaves your browser.
