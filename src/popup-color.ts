@@ -1,10 +1,12 @@
-// The popup's folder tabs (upscale · color) and the color tab: ten sliders, the profile menu in
-// the color head, the colors on/off switch and "also use colors when not upscaled". The state
+// The popup's folder tabs (upscale · color) and the color tab: fourteen sliders, the profile menu
+// in the color head, the colors on/off switch, the HDR output group (three sliders and the measured
+// screen maximum, kept outside the profiles; not in the Firefox build, which cannot draw past white) and "also use colors when not upscaled". The state
 // lives in chrome.storage.local (color.ts); the content script applies `values`.
 
 import {
-  COLOR_KEYS, COLOR_RANGE, COLOR_UNIT, MAX_PROFILES, NEUTRAL_COLOR, PERCENT_KEYS, PROFILE_NAME_MAX, UNIPOLAR,
-  ColorKey, ColorProfile, ColorState, ColorValues, DEFAULT_COLOR,
+  COLOR_KEYS, COLOR_RANGE, COLOR_UNIT, HDR_KEYS, MAX_PROFILES, NEUTRAL_COLOR, PERCENT_KEYS, PROFILE_NAME_MAX,
+  SLIDER_LABEL, SLIDER_NEUTRAL, UNIPOLAR,
+  ColorKey, ColorProfile, ColorState, ColorValues, DEFAULT_COLOR, HdrKey, SliderKey,
   cleanName, formatColor, isNeutral, loadColor, normalizeColor, onColorChanged, sameValues, saveColor,
   snapColor, toPosition, toValue,
 } from './color';
@@ -59,15 +61,16 @@ const NOTCH_PX = 100; // one wheel notch; many mice and touchpads send it as sev
 const WHEEL_UNIT_PX = [1, 40, 400]; // deltaMode pixels, lines, pages
 const RESET_SVG = '<svg viewBox="0 0 12 12" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6a3.5 3.5 0 1 0 1.1-2.55"/><path d="M2.3 1.6v2.2h2.2"/></svg>';
 
-function sliderRow(k: ColorKey): HTMLElement {
+function sliderRow(k: SliderKey): HTMLElement {
   const [min, max] = COLOR_RANGE[k];
+  const name = SLIDER_LABEL[k] ?? k;
   const row = document.createElement('div');
   row.className = 'cs cs-row';
   row.dataset.k = k;
-  row.innerHTML = `<span class="cs-name">${k}</span>`
-    + `<div class="cs-track" role="slider" tabindex="0" aria-label="${k}" aria-valuemin="${min}" aria-valuemax="${max}"><i class="cs-zero"></i><i class="cs-fill"></i><i class="cs-thumb"></i></div>`
-    + `<span class="cs-end"><button type="button" class="cs-reset" aria-label="reset ${k}" data-tip="reset ${k}">${RESET_SVG}</button>`
-    + `<b class="cs-val" tabindex="0" role="button" aria-label="type a value for ${k}"></b></span>`;
+  row.innerHTML = `<span class="cs-name">${name}</span>`
+    + `<div class="cs-track" role="slider" tabindex="0" aria-label="${name}" aria-valuemin="${min}" aria-valuemax="${max}"><i class="cs-zero"></i><i class="cs-fill"></i><i class="cs-thumb"></i></div>`
+    + `<span class="cs-end"><button type="button" class="cs-reset" aria-label="reset ${name}" data-tip="reset ${name}">${RESET_SVG}</button>`
+    + `<b class="cs-val" tabindex="0" role="button" aria-label="type a value for ${name}"></b></span>`;
   return row;
 }
 
@@ -122,7 +125,7 @@ function wireKeys(track: HTMLElement, step: (n: number) => void, reset: () => vo
 }
 
 /** Click the number (or Enter on it) to type a value; the percent ones are typed as percent. */
-function wireTyping(val: HTMLElement, k: ColorKey, get: () => number, set: (v: number) => void) {
+function wireTyping(val: HTMLElement, k: SliderKey, get: () => number, set: (v: number) => void) {
   const open = () => {
     const asPct = PERCENT_KEYS.has(k);
     const inp = document.createElement('input');
@@ -159,15 +162,15 @@ function wireTyping(val: HTMLElement, k: ColorKey, get: () => number, set: (v: n
 }
 
 /** A custom slider: a thin track, a tick at neutral, a fill from neutral to the thumb. Values are color.ts units. */
-function makeSlider(k: ColorKey, onInput: (k: ColorKey, v: number) => void): Slider {
+function makeSlider<K extends SliderKey>(k: K, onInput: (k: K, v: number) => void): Slider {
   const lo = UNIPOLAR.has(k) ? 0 : -1;
   const row = sliderRow(k);
   const track = byQ<HTMLElement>('.cs-track', row);
   const val = byQ<HTMLElement>('.cs-val', row);
   const frac = (t: number) => ((t - lo) / (1 - lo)) * 100; // percent across the track
-  let v = NEUTRAL_COLOR[k];
+  let v = SLIDER_NEUTRAL[k];
   // The selected profile's own value: ↺ shows (and resets to it) only when the value differs.
-  let base = NEUTRAL_COLOR[k];
+  let base = SLIDER_NEUTRAL[k];
   function paint() {
     const p = frac(toPosition(k, v)), z = frac(0);
     track.style.setProperty('--p', `${p}%`);
@@ -175,7 +178,7 @@ function makeSlider(k: ColorKey, onInput: (k: ColorKey, v: number) => void): Sli
     track.style.setProperty('--a', `${Math.min(p, z)}%`);
     track.style.setProperty('--w', `${Math.abs(p - z)}%`);
     const text = formatColor(k, v);
-    row.classList.toggle('changed', v !== NEUTRAL_COLOR[k]);
+    row.classList.toggle('changed', v !== SLIDER_NEUTRAL[k]);
     row.classList.toggle('edited', v !== base);
     row.classList.toggle('long', text.length > 4);
     val.textContent = text;
@@ -201,9 +204,40 @@ function makeSlider(k: ColorKey, onInput: (k: ColorKey, v: number) => void): Sli
 }
 
 const sliders = {} as Record<ColorKey, Slider>;
+const hdrSliders = {} as Record<HdrKey, Slider>;
 
 function showValues(v: ColorValues) {
   for (const k of COLOR_KEYS) sliders[k].set(v[k], false);
+}
+
+function showHdr() {
+  for (const k of HDR_KEYS) hdrSliders[k].set(cur.hdr[k], false);
+  paintHdrNote();
+}
+
+/**
+ * HDR output needs an HDR display (Windows: HDR on in display settings) and a browser that can
+ * draw brighter than white (Chrome's WebGPU canvas). The note under the group says which is missing.
+ */
+function hdrSupport(): { ok: boolean; why: string } {
+  if (!('gpu' in navigator)) return { ok: false, why: 'this browser cannot draw HDR' };
+  if (!matchMedia('(dynamic-range: high)').matches) return { ok: false, why: 'this screen is not in HDR mode' };
+  return { ok: true, why: '' };
+}
+
+function paintHdrNote() {
+  const note = document.getElementById('hdr-note');
+  if (!note) return;
+  const { ok, why } = hdrSupport();
+  const on = cur.hdr.hdrPeak > 1;
+  note.textContent = !ok ? why : on ? 'brighter highlights on this screen' : 'off: set a peak above 1.0×';
+  note.classList.toggle('warn', !ok && on);
+  document.getElementById('hdr-group')?.classList.toggle('hdr-na', !ok);
+  const max = document.getElementById('hdr-max');
+  if (max) {
+    const m = cur.hdr.hdrMax;
+    max.textContent = m > 0 ? `screen reaches ${m.toFixed(1)}× white${on && cur.hdr.hdrPeak > m ? ': peak eases into it' : ''}` : 'screen maximum not measured';
+  }
 }
 
 // --- elements ------------------------------------------------------------------------------
@@ -611,6 +645,7 @@ function wireTabs() {
 // --- start ------------------------------------------------------------------------------------
 function paintAll() {
   showValues(cur.values);
+  showHdr();
   paintSwitches();
   if (!naming) renderProfiles();
 }
@@ -629,6 +664,15 @@ export function initColorTab(): void {
     sliders[k] = makeSlider(k, (key, v) => valuesChanged({ ...cur.values, [key]: v }, true));
     list.append(sliders[k].el);
   }
+  // Firefox has WebGPU but no extended tone mapping: HDR output cannot work there (hdr.ts hdrDisplay).
+  if (__FIREFOX__) byQ<HTMLElement>('#hdr-group').hidden = true;
+  const hdrList = byQ<HTMLElement>('#hdr-list');
+  for (const k of HDR_KEYS) {
+    hdrSliders[k] = makeSlider(k, (key, v) => { persist({ hdr: { ...cur.hdr, [key]: v } }, true); paintHdrNote(); });
+    hdrList.append(hdrSliders[k].el);
+  }
+  matchMedia('(dynamic-range: high)').addEventListener('change', paintHdrNote);
+  byQ<HTMLElement>('#hdr-cal').addEventListener('click', () => { void chrome.tabs.create({ url: chrome.runtime.getURL('calibrate.html') }); });
   wireTabs();
   wireSwitches();
   wireOutsideClicks();

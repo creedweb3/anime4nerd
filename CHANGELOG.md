@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Tone sliders in the color tab: blacks, shadows, highlights and whites
+  change one part of the picture's brightness without moving the rest
+  (darker shadows with the highlights left alone, say), the way photo
+  editors do. Saved profiles load as before; the new sliders start at 0.
+- HDR output (Chrome, on a display with HDR turned on): an "hdr output"
+  group in the color tab expands the upscaled picture's highlights past SDR
+  white, like RTX Video HDR does for a plain video (which cannot reach a
+  picture the extension draws). It works on the whole picture, the way HDR
+  is mastered: small highlights (glints, lamps) get the most, big bright
+  areas (sky, white clothes) less, bright scenes less than dark ones, and
+  shadows, midtones and skin keep their level. "hdr peak" sets how bright
+  the brightest highlights get, in multiples of SDR white; "hdr reach" how
+  far down the tones it goes; "hdr colour" (off by default) makes vivid
+  colours more vivid, out into the wider colours HDR screens show, with skin
+  and greys left alone. "measure screen" finds how bright the screen goes, so
+  highlights ease into its maximum instead of clipping. While HDR is on the
+  picture is always debanded first (at least mpv's default strength), since
+  brightening a sky makes its 8-bit steps taller. The method is ported from
+  Headroom HDR (MIT), with one of its open issues fixed: on a 4K or bigger
+  picture (an upscaled one often is) small highlights are now counted
+  wherever they sit. Kept outside the profiles, so picking a profile keeps
+  it; the colors switch turns it off with the rest.
+
 ## 1.5.0 (2026-12-19)
 
 ### Added

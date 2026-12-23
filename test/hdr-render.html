@@ -1,0 +1,205 @@
+<!doctype html>
+<!--
+  Checks the HDR presenter (src/hdr.ts) on the GPU: test frames drawn through a renderer built with
+  { hdr: true }, read back as floats, so values past SDR white (1.0) are seen. Checks what the
+  expansion promises: peak 1 changes nothing; shadows and midtones keep their level; a small
+  highlight gets more than a big bright area; a dark scene more than a bright one; a measured
+  display maximum is never passed, colour boost included; hdr colour 0 keeps colours, more makes
+  vivid ones more vivid and leaves skin and greys; a 4K frame's small highlights count wherever
+  they sit; the picture is debanded before it is expanded. The canvas is Display P3: greys read
+  the same as in sRGB, colours are compared with their exact P3 conversion. Needs a browser whose WebGPU canvas takes toneMapping
+  'extended' (Chrome 129+); an SDR screen is fine, since nothing here looks at the display.
+  Run: npx esbuild src/gpu.ts --bundle --format=esm --loader:.glsl=text --define:__FIREFOX__=false --outfile=test/gpu-color.js
+  then open /hdr-render.html (served from test/). The result is written to document.title
+  ("PASS ..." or "FAIL ...") and to #out.
+-->
+<html lang="en">
+<head><meta charset="utf-8" /><title>hdr render: running</title></head>
+<body style="background:#111;color:#ddd;font:12px monospace">
+<pre id="out">running…</pre>
+<script type="module">
+import { createAnime4kRenderer } from './gpu-color.js';
+
+const W = 640, H = 360;
+const SETTINGS = { mode: 'auto', preset: 'A', darkenLines: false, thinLines: false, upscale: '2x' };
+const HDR = (o) => ({ hdrPeak: 4, hdrReach: 0.5, hdrColor: 0, hdrMax: 0, ...o });
+const lin = (x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+
+/** A frame of grey `bg` (0..255) with rectangles [x, y, w, h, v] on it, v a grey or [r, g, b]. */
+async function frame(bg, rects = [], ramp = false) {
+  const px = new Uint8ClampedArray(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let v = ramp ? Math.round(x / (W - 1) * 255) : bg;
+    for (const [rx, ry, rw, rh, rv] of rects) if (x >= rx && x < rx + rw && y >= ry && y < ry + rh) v = rv;
+    const [r, g, b] = typeof v === 'number' ? [v, v, v] : v;
+    const i = (y * W + x) * 4;
+    px[i] = r; px[i + 1] = g; px[i + 2] = b; px[i + 3] = 255;
+  }
+  return createImageBitmap(new ImageData(px, W, H));
+}
+/** Linear Rec.709 -> linear Display P3 (hdr.ts TO_P3, row by row). */
+const toP3 = ([r, g, b]) => [0.8225 * r + 0.1774 * g, 0.0332 * r + 0.9669 * g, 0.0171 * r + 0.0724 * g + 0.9108 * b];
+/** How colourful, 0 (grey) .. 1, the same under any brightness gain. */
+const chroma = (c) => (Math.max(...c) - Math.min(...c)) / Math.max(...c, 1e-6);
+/** How washed out a vivid colour is: its weakest channel over its strongest (0 = pure). */
+const wash = (c) => Math.min(...c) / Math.max(...c, 1e-6);
+
+const f16 = (u) => {
+  const s = u >> 15, e = (u >> 10) & 31, m = u & 1023;
+  const v = e === 0 ? m / 1024 * 2 ** -14 : e === 31 ? Infinity : (1 + m / 1024) * 2 ** (e - 15);
+  return s ? -v : v;
+};
+/**
+ * Draws `bitmap` with HDR `h` and returns the red channel as linear light (1 = SDR white), with
+ * .rgb(x, y) giving all three and .w the width. opts.deband: build the deband pass.
+ */
+async function draw(bitmap, h, opts = {}) {
+  const w = bitmap.width, ht = bitmap.height;
+  const canvas = document.createElement('canvas');
+  const r = await createAnime4kRenderer(bitmap, canvas, SETTINGS, (m) => { throw new Error(m); }, 1, { colorOnly: true, hdr: true, deband: !!opts.deband });
+  if (!r.stats().hdr) { r.destroy(); throw new Error('this browser cannot draw extended range: presenter not built'); }
+  r.setColor(null);
+  r.setHdr(h);
+  r.render(bitmap);
+  // Same task as the draw: the canvas's current texture is still this frame.
+  const ctx = canvas.getContext('webgpu'), device = ctx.getConfiguration().device, tex = ctx.getCurrentTexture();
+  const bpr = Math.ceil(w * 8 / 256) * 256;
+  const buf = device.createBuffer({ size: bpr * ht, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+  const enc = device.createCommandEncoder();
+  enc.copyTextureToBuffer({ texture: tex }, { buffer: buf, bytesPerRow: bpr }, [w, ht]);
+  device.queue.submit([enc.finish()]);
+  await buf.mapAsync(GPUMapMode.READ);
+  const raw = new Uint16Array(buf.getMappedRange().slice(0));
+  buf.unmap();
+  r.destroy();
+  const ch = (y, x, c) => lin(Math.max(0, f16(raw[y * bpr / 2 + x * 4 + c])));
+  const out = new Float32Array(w * ht);
+  for (let y = 0; y < ht; y++) for (let x = 0; x < w; x++) out[y * w + x] = ch(y, x, 0);
+  out.w = w;
+  out.rgb = (x, y) => [0, 1, 2].map((c) => ch(y, x, c));
+  out.maxAll = () => { let m = 0; for (let y = 0; y < ht; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 3; c++) m = Math.max(m, ch(y, x, c)); return m; };
+  return out;
+}
+const at = (img, x, y) => img[y * (img.w ?? W) + x];
+
+const lines = [];
+let pass = true;
+const check = (name, ok, detail) => { lines.push(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${detail}`); if (!ok) pass = false; };
+
+try {
+  const ramp = await frame(0, [], true);
+  // Peak 1: the picture as it was (the WebGL side dithers by up to half a code).
+  {
+    const o = await draw(ramp, HDR({ hdrPeak: 1 }));
+    let worst = 0;
+    for (let x = 0; x < W; x++) worst = Math.max(worst, Math.abs(at(o, x, 100) - lin(Math.round(x / (W - 1) * 255) / 255)) / Math.max(lin((Math.round(x / (W - 1) * 255) + 1) / 255) - lin(Math.round(x / (W - 1) * 255) / 255), 1e-4));
+    check('peak 1 leaves the picture as it was', worst < 1.2, `worst ${worst.toFixed(2)} codes`);
+  }
+  // A ramp at peak 4: dark and middle tones keep their level, the top grows, steadily.
+  {
+    const o = await draw(ramp, HDR());
+    const xOf = (v) => Math.round(v / 255 * (W - 1));
+    const keep = [40, 80, 110].map((v) => at(o, xOf(v), 100) / lin(v / 255));
+    let drops = 0;
+    for (let x = 8; x < W; x += 8) if (at(o, x, 100) < at(o, x - 8, 100) * 0.995) drops++;
+    check('shadows and midtones keep their level', keep.every((g) => Math.abs(g - 1) < 0.04), `gain at 40/80/110: ${keep.map((g) => g.toFixed(3)).join(', ')}`);
+    check('the top of the range grows past white', at(o, W - 2, 100) > 1.3, `white -> ${at(o, W - 2, 100).toFixed(2)}x`);
+    check('brighter in stays brighter out', drops === 0, `${drops} drops along the ramp`);
+  }
+  // Small vs big: a 6 px white dot and a white block a third of the frame wide, on dark grey.
+  {
+    const o = await draw(await frame(20, [[100, 177, 6, 6, 255], [400, 60, 220, 240, 255]]), HDR());
+    const dot = at(o, 103, 180), block = at(o, 510, 180);
+    check('a small highlight gets more than a big bright area', dot > block * 1.4, `dot ${dot.toFixed(2)}x, block ${block.toFixed(2)}x`);
+    check('a small highlight in a dark scene nears the peak', dot > 3.2, `dot ${dot.toFixed(2)}x of peak 4`);
+  }
+  // Dark vs bright scene: the same dot on dark grey and on light grey.
+  {
+    const dark = at(await draw(await frame(20, [[317, 177, 6, 6, 255]]), HDR()), 320, 180);
+    const bright = at(await draw(await frame(200, [[317, 177, 6, 6, 255]]), HDR()), 320, 180);
+    check('a dark scene gets more than a bright one', dark > bright * 1.2, `dot ${dark.toFixed(2)}x on dark, ${bright.toFixed(2)}x on light grey`);
+  }
+  // Measured display maximum 3, peak 8: nothing passes 3, and the dot still reaches near it.
+  {
+    const o = await draw(await frame(20, [[317, 177, 6, 6, 255], [0, 0, W, 4, 255]]), HDR({ hdrPeak: 8, hdrMax: 3 }));
+    let max = 0;
+    for (const v of o) max = Math.max(max, v);
+    check('highlights ease into the measured maximum', max <= 3.01 && at(o, 320, 180) > 2.5, `brightest ${max.toFixed(2)}x, dot ${at(o, 320, 180).toFixed(2)}x, max 3`);
+  }
+  // hdr colour: 0 keeps every colour where it was (the exact P3 conversion); 1 makes a vivid red
+  // and blue more vivid, leaves skin nearly alone and greys grey.
+  {
+    const RED = [210, 40, 40], BLUE = [40, 60, 200], SKIN = [224, 172, 140], GREY = 200;
+    const pic = await frame(20, [[60, 140, 80, 80, RED], [220, 140, 80, 80, BLUE], [380, 140, 80, 80, SKIN], [540, 140, 80, 80, GREY]]);
+    const off = await draw(pic, HDR()), on = await draw(pic, HDR({ hdrColor: 1 }));
+    const want = (c) => chroma(toP3(c.map((v) => lin(v / 255))));
+    const pts = { red: [100, 180, RED], blue: [260, 180, BLUE], skin: [420, 180, SKIN] };
+    const kept = Object.entries(pts).map(([n, [x, y, c]]) => [n, chroma(off.rgb(x, y)) / want(c)]);
+    check('hdr colour 0 keeps colours', kept.every(([, k]) => Math.abs(k - 1) < 0.02), kept.map(([n, k]) => `${n} ${k.toFixed(3)}`).join(', '));
+    const purer = (x, y) => wash(on.rgb(x, y)) / wash(off.rgb(x, y));
+    const red = purer(100, 180), blue = purer(260, 180);
+    const skin = chroma(on.rgb(420, 180)) / chroma(off.rgb(420, 180)), grey = chroma(on.rgb(580, 180));
+    check('hdr colour makes vivid colours more vivid', red < 0.5 && blue < 0.5, `weakest channel over strongest: red x${red.toFixed(3)}, blue x${blue.toFixed(3)}`);
+    check('hdr colour leaves skin and greys', Math.abs(skin - 1) < 0.03 && grey < 0.01, `skin chroma x${skin.toFixed(3)}, grey chroma ${grey.toFixed(4)}`);
+  }
+  // Measured maximum 3, peak 8, hdr colour 1: the colour boost may lift a saturated channel past
+  // the peak; the roll-off counts it, so no channel of anything passes 3.
+  {
+    const o = await draw(await frame(20, [[100, 177, 6, 6, [255, 20, 20]], [317, 177, 6, 6, [20, 40, 255]], [500, 177, 6, 6, 255]]), HDR({ hdrPeak: 8, hdrMax: 3, hdrColor: 1 }));
+    const max = o.maxAll();
+    check('colour boost stays under the measured maximum', max <= 3.01, `brightest channel ${max.toFixed(2)}x, max 3`);
+  }
+  // A 4K frame (an upscaled picture is often this big or bigger): a field of 2x2 white dots, once
+  // on columns and rows 1-2 of every 8 and once on 3-4. Headroom's first pass read only columns
+  // 1, 2, 5 and 6 of every 8 at 4K, so it saw the first field as dense and the second not at all;
+  // read in full, both are the same 1/16 of the area and the dots get the same light.
+  {
+    const BW = 3840, BH = 2160;
+    const dots = async (ph) => {
+      const px = new Uint8ClampedArray(BW * BH * 4);
+      for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) {
+        const on = x > 960 && x < 2880 && y > 540 && y < 1620 && (x - ph) % 8 < 2 && (y - ph) % 8 < 2;
+        const v = on ? 255 : 20, i = (y * BW + x) * 4;
+        px[i] = px[i + 1] = px[i + 2] = v; px[i + 3] = 255;
+      }
+      return createImageBitmap(new ImageData(px, BW, BH));
+    };
+    const peakNear = (o, ph) => { let m = 0; for (let y = 1080 - 8; y < 1080 + 8; y++) for (let x = 1920 - 8; x < 1920 + 8; x++) if (x % 8 === ph && y % 8 === ph) m = Math.max(m, at(o, x, y)); return m; };
+    const a = peakNear(await draw(await dots(1), HDR()), 1), b = peakNear(await draw(await dots(3), HDR()), 3);
+    check('4K: small highlights count wherever they sit', Math.abs(a / b - 1) < 0.03, `dots on 1-2: ${a.toFixed(2)}x, on 3-4: ${b.toFixed(2)}x`);
+  }
+  // Deband before expanding: a bright staircase, one 8-bit step every 24 px, averaged down each
+  // column. Without the deband pass each step is a jump; with it (HDR on, the color tab's deband
+  // 0) the steps are smoothed into a slope.
+  {
+    const stairs = await frame(0, Array.from({ length: Math.ceil(W / 24) }, (_, i) => [i * 24, 0, 24, H, 180 + i]));
+    const worstJump = (o) => {
+      const col = (x) => { let s = 0; for (let y = 60; y < H - 60; y++) s += at(o, x, y); return s / (H - 120); };
+      let j = 0;
+      for (let x = 60; x < W - 60; x++) j = Math.max(j, Math.abs(col(x + 1) - col(x)));
+      return j;
+    };
+    const plain = worstJump(await draw(stairs, HDR())), smooth = worstJump(await draw(stairs, HDR(), { deband: true }));
+    check('HDR debands before expanding', smooth < plain * 0.5, `biggest jump between columns: ${plain.toFixed(4)} without the pass, ${smooth.toFixed(4)} with it`);
+  }
+  // The full chain at 2x with HDR and colors builds, draws, and keeps the page canvas sized to the output.
+  {
+    const canvas = document.createElement('canvas');
+    const r = await createAnime4kRenderer(ramp, canvas, SETTINGS, (m) => { throw new Error(m); }, 2, { hdr: true, deband: true });
+    r.setColor({ hue: 0, brightness: 1, contrast: 1.05, saturation: 1.1, gamma: 1, blacks: 0, shadows: 10, highlights: -10, whites: 0, vibrance: 1.2, temperature: 0, tint: 0, deband: 20, grain: 0 });
+    r.setHdr(HDR({ hdrPeak: 3 }));
+    r.render(ramp);
+    const sized = canvas.width === W * 2 && canvas.height === H * 2;
+    r.setDisplaySize(W, H); // anti-aliased shrink: the page canvas follows
+    const resized = canvas.width === W && canvas.height === H;
+    check('anime4k 2x + deband + colors + hdr', sized && resized && r.stats().hdr, `${canvas.width}x${canvas.height}`);
+    r.destroy();
+  }
+} catch (e) { lines.push(`error: ${e.message}`); pass = false; }
+
+lines.push(pass ? 'PASS' : 'FAIL');
+document.getElementById('out').textContent = lines.join('\n');
+document.title = pass ? 'PASS' : 'FAIL';
+</script>
+</body>
+</html>

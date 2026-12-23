@@ -30,6 +30,8 @@ const configs = [
   { ...common, entryPoints: ['src/gpu.ts'], format: 'esm' },
   { ...common, entryPoints: ['src/popup.ts'], format: 'iife' },
   { ...common, entryPoints: ['src/background.ts'], format: 'iife' },
+  // The HDR calibration page (calibrate.html; hdr.ts uses what it measures).
+  { ...common, entryPoints: ['src/calibrate.ts'], format: 'iife' },
 ];
 
 // Firefox has no background service worker, ignores use_dynamic_url, and needs a fixed add-on id
@@ -59,7 +61,7 @@ function firefoxManifest() {
 function copyStatic() {
   if (firefox) firefoxManifest();
   else cpSync('manifest.json', `${outdir}/manifest.json`);
-  for (const f of ['src/content.css', 'src/popup.html', 'src/popup.css', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'PRIVACY.md', 'SECURITY.md']) {
+  for (const f of ['src/content.css', 'src/popup.html', 'src/popup.css', 'src/calibrate.html', 'src/LICENSE.headroom', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'PRIVACY.md', 'SECURITY.md']) {
     cpSync(f, `${outdir}/${f.split('/').pop()}`);
   }
   cpSync('src/shaders/LICENSE', `${outdir}/LICENSE.anime4k`);

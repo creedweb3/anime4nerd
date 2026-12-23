@@ -139,11 +139,16 @@
   </section>
   </div>
 
-  <!-- The color tab: profile menu and on/off switch in the head, ten sliders, "also when not upscaled". -->
+  <!-- The color tab: profile menu and on/off switch in the head, fourteen sliders, HDR output (outside the profiles), "also when not upscaled". -->
   <section class="panel tab-color" id="color">
     <div class="panel-head"><div class="pf" id="pf"></div><label class="switch c-power" data-tip="Colors on or off; your values and profile stay as they are"><input type="checkbox" id="c-power" checked aria-label="Colors on" /></label></div>
     <span class="pf-actions" id="pf-actions"></span>
     <div class="cs-list" id="cs-list"></div>
+    <div class="hdr-group" id="hdr-group">
+      <div class="hdr-head"><span class="hdr-title">hdr output</span><span class="hdr-note" id="hdr-note"></span></div>
+      <div class="cs-list" id="hdr-list"></div>
+      <div class="hdr-cal"><span id="hdr-max"></span><button type="button" class="mp-btn" id="hdr-cal" data-tip="Opens a page that finds how bright this screen goes, so the brightest highlights ease into it instead of clipping">measure screen</button></div>
+    </div>
     <label class="ap-card ap-icon ap-full" id="c-always"><svg class="ap-ico" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><rect x="1.5" y="3" width="13" height="9" rx="1"/><path d="M5.5 14.5h5"/><path class="ap-x" d="M3 1.5l10 12"/></svg><span class="ap-text"><b>also use colors when not upscaled</b><small id="c-always-state">currently: upscaled videos only</small></span><span class="switch"><input type="checkbox" aria-label="Also use colors when a video is not upscaled" /></span></label>
   </section>
   <!-- The screen tab: how a fullscreen video fills a screen shaped unlike it. popup-screen.ts fills the list. -->
