@@ -132,7 +132,7 @@ AMO takes 1280×800 screenshots (shown smaller). The Chrome set in `docs/store/`
 in the same order as the Chrome listing:
 
 1. `anime4nerd-firefox-1-hero.png`
-2. `anime4nerd-2-compare.png` (Morevna Project frame, CC BY 3.0, credited on the image)
+2. `anime4nerd-2-compare.png` (480p Bleach frame, before/after)
 3. `anime4nerd-firefox-3-manga.png`
 4. `anime4nerd-firefox-4-color.png`
 5. `anime4nerd-5-privacy.png`
@@ -144,7 +144,7 @@ The compare and privacy slides are the same for both stores. Do not upload
 
 Screenshot captions:
 1. The popup on a video, with presets and upscale factor.
-2. Before / after: browser scaling vs Anime4K A+A with darken lines.
+2. Before / after: browser scaling vs Anime4K Mode A with thin and darken lines.
 3. Manga mode: pages upscaled once per chapter, with a page map.
 4. Color controls: ready-made looks and your own profiles.
 5. Privacy: the video never leaves your browser.

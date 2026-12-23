@@ -8,7 +8,8 @@ License:  Creative Commons Attribution 3.0 Unported (CC BY 3.0)
           https://creativecommons.org/licenses/by/3.0/
 Changes:  none in this file (original). Used as input for the still-image test; outputs are scaled 2x with browser bilinear filtering (morevna-before.png) and with
           Anime4K A+A + Darken Lines (morevna-after-AA-darken.png); cropped and
-          combined into docs/store/anime4nerd-2-compare.png with a wipe divider.
+          combined into the old docs/store/anime4nerd-2-compare.png (replaced by a Bleach frame
+          after 1.5.0) with a wipe divider.
 
 The modified images may be reused under the same CC BY 3.0 terms with this attribution.
 No endorsement by the Morevna Project is implied.

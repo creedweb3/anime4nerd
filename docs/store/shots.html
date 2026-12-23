@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Anime4Nerd store screenshots</title>
-<!-- Source for the 1280x800 Chrome Web Store screenshots. ?s=hero|manga|color|privacy|fullscreen|promo picks the slide;
+<!-- Source for the 1280x800 Chrome Web Store screenshots. ?s=hero|manga|color|privacy|fullscreen|promo|promo-panel picks the slide;
      &b=firefox renders the Firefox (AMO) variant.
      hero, manga and color show the REAL popup (test/popup-live.html?store=1, which needs dist/popup.js:
      npm run build), so serve the repo root over http (launch config a4k-root, port 4182) and capture
@@ -80,13 +80,79 @@
   .stats b { display: block; font-size: 30px; font-weight: 700; color: var(--ok); margin-bottom: 6px; }
   .stats span { font-size: 13px; color: var(--dim); letter-spacing: .04em; }
 
-  /* 440x280 small promo tile (?s=promo; render with --window-size=440,280) */
+  /* 440x280 small promo tiles (render with --window-size=440,280). Each shows one real 480p frame:
+     "before" is the frame as the browser stretches it, "after" is Anime4K 2× of the same frame, both
+     full-size (1706x960). The page crops them around a focal point.
+     ?s=promo        the frame fills the tile, split down the middle, text on a bottom fade
+     ?s=promo-panel  text and feature list on the left, the split frame on the right
+     ?s=promo-band   the split frame on top, text on a band below
+     ?s=promo-frame  header row, the split frame in a bordered card
+     ?s=promo-diag   like promo, with a diagonal split
+     ?s=promo-duo    before and after as two separate squares, zoomed in
+     &before=x.png&after=y.png another frame pair; &fx=50&fy=36 focal point in % of the frame (a box's data-fy sets its own default); &z=1 extra zoom on top of a box's data-z */
   html.promo, html.promo body { width: 440px; height: 280px; }
-  #promo .logo { position: absolute; left: 32px; top: 32px; display: flex; align-items: center; gap: 16px; font-size: 22px; font-weight: 700; }
-  #promo .logo img { width: 64px; height: 64px; border: 1px solid var(--line2); border-radius: 12px; padding: 8px; background: #0d0d0d; }
-  #promo h1 { position: absolute; left: 32px; top: 124px; margin: 0; font-size: 31px; line-height: 1.25; letter-spacing: -.01em; }
-  #promo h1 em { font-style: normal; color: var(--ok); }
-  #promo .sub { position: absolute; left: 32px; bottom: 30px; color: var(--faint); font-size: 11px; letter-spacing: .18em; text-transform: uppercase; }
+  .promo-slide h1 em { font-style: normal; color: var(--ok); }
+  .promo-slide .logo { position: absolute; display: flex; align-items: center; gap: 10px; font-weight: 700; }
+  .promo-slide .logo img { border: 1px solid var(--line2); border-radius: 9px; background: #0d0d0d; }
+  .cmp { position: absolute; overflow: hidden; background: #000; }
+  .cmp img { position: absolute; max-width: none; }
+  .cmp .b { position: absolute; inset: 0; clip-path: inset(0 50% 0 0); }
+  .cmp .bar { position: absolute; left: calc(50% - 1px); top: 0; bottom: 0; width: 2px; background: #fff; box-shadow: 0 0 10px rgba(0, 0, 0, .7); }
+  .knob { position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: #fff;
+    display: grid; place-items: center; box-shadow: 0 2px 10px rgba(0, 0, 0, .6); z-index: 2; }
+  .cmp .tag { position: absolute; top: 12px; padding: 3px 8px; font-size: 10px; font-weight: 700; letter-spacing: .06em; z-index: 1; }
+  .cmp .tag.l { right: calc(50% + 12px); color: #e4e4e4; background: rgba(11, 11, 11, .85); border: 1px solid var(--line2); }
+  .cmp .tag.r { left: calc(50% + 12px); color: #000; background: var(--ok); border: 1px solid var(--ok); }
+
+  /* full-bleed styles: promo, promo-diag */
+  .bleed .cmp { inset: 0; }
+  .bleed .fade { position: absolute; inset: 0; background: linear-gradient(transparent 52%, rgba(8, 8, 8, .78) 76%, rgba(8, 8, 8, .95)); }
+  .bleed .logo { left: 14px; bottom: 16px; }
+  .bleed .logo img { width: 38px; height: 38px; padding: 5px; }
+  .bleed h1 { margin: 0; font-size: 19px; line-height: 1.2; letter-spacing: -.01em; text-shadow: 0 1px 6px #000; }
+  .bleed .sub { position: absolute; right: 14px; bottom: 18px; color: #9a9a9a; font-size: 9px; line-height: 1.6; letter-spacing: .14em; text-transform: uppercase; text-align: right; }
+  #promo-diag .cmp .b { clip-path: polygon(0 0, 58% 0, 42% 100%, 0 100%); }
+  #promo-diag .cmp .line { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 0 4px rgba(0, 0, 0, .7)); }
+  #promo-diag .cmp .tag.l { left: 12px; right: auto; }
+  #promo-diag .cmp .tag.r { right: 12px; left: auto; }
+  /* zoom-in boxes: the same spot of the frame, magnified, before on the left and after on the right */
+  .loupe { position: absolute; top: 44px; width: 80px; height: 80px; overflow: hidden; background: #000; border: 2px solid #e4e4e4;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .65); z-index: 1; }
+  .loupe.l { left: 12px; }
+  .loupe.r { right: 12px; border-color: var(--ok); }
+  .loupe img { position: absolute; max-width: none; }
+
+  #promo-panel .cmp { right: 0; top: 0; width: 236px; height: 280px; border-left: 1px solid var(--line2); }
+  #promo-panel .cmp .tag { top: 10px; padding: 3px 6px; font-size: 9px; }
+  #promo-panel .cmp .tag.l { right: calc(50% + 8px); }
+  #promo-panel .cmp .tag.r { left: calc(50% + 8px); }
+  #promo-panel .logo { left: 18px; top: 18px; gap: 9px; font-size: 13px; }
+  #promo-panel .logo img { width: 30px; height: 30px; padding: 4px; border-radius: 7px; }
+  #promo-panel h1 { position: absolute; left: 18px; top: 66px; margin: 0; font-size: 19px; line-height: 1.22; letter-spacing: -.01em; }
+  #promo-panel ul { position: absolute; left: 18px; top: 160px; margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; font-size: 10.5px; font-weight: 600; color: #d0d0d0; }
+  #promo-panel li::before { content: "▸"; color: var(--ok); margin-right: 7px; }
+  #promo-panel .sub { position: absolute; left: 18px; bottom: 16px; color: var(--faint); font-size: 8.5px; letter-spacing: .14em; text-transform: uppercase; }
+
+  #promo-band .cmp { left: 0; top: 0; width: 440px; height: 192px; border-bottom: 1px solid var(--line2); }
+  #promo-band .logo { left: 18px; top: 212px; }
+  #promo-band .logo img { width: 46px; height: 46px; padding: 6px; }
+  #promo-band h1 { position: absolute; left: 76px; top: 213px; margin: 0; font-size: 17px; letter-spacing: -.01em; }
+  #promo-band .sub { position: absolute; left: 76px; top: 241px; color: var(--faint); font-size: 9px; letter-spacing: .14em; text-transform: uppercase; }
+
+  #promo-frame .logo { left: 20px; top: 16px; gap: 9px; font-size: 14px; }
+  #promo-frame .logo img { width: 30px; height: 30px; padding: 4px; border-radius: 7px; }
+  #promo-frame h1 { position: absolute; right: 20px; top: 24px; margin: 0; font-size: 12px; font-weight: 600; color: #d0d0d0; }
+  #promo-frame .cmp { left: 20px; top: 60px; width: 400px; height: 200px; border: 1px solid var(--line2); box-shadow: 0 24px 40px -22px #000; }
+
+  #promo-duo .logo { left: 18px; top: 14px; gap: 9px; font-size: 14px; }
+  #promo-duo .logo img { width: 30px; height: 30px; padding: 4px; border-radius: 7px; }
+  #promo-duo h1 { position: absolute; right: 18px; top: 22px; margin: 0; font-size: 12px; font-weight: 600; color: #d0d0d0; }
+  #promo-duo .cmp { top: 56px; width: 196px; height: 196px; border: 1px solid var(--line2); }
+  #promo-duo .cmp.l { left: 18px; }
+  #promo-duo .cmp.r { left: 226px; border-color: var(--ok); }
+  #promo-duo .cmp .tag { top: auto; bottom: 8px; left: 8px; right: auto; }
+  #promo-duo .knob { top: 154px; left: 220px; }
+  #promo-duo .sub { position: absolute; left: 18px; bottom: 9px; color: var(--faint); font-size: 8.5px; letter-spacing: .14em; text-transform: uppercase; }
 </style>
 </head>
 <body>
@@ -137,7 +203,7 @@
     <div class="ctl"><span>▶</span><span>18:04 / 24:13</span><span class="track"><i></i></span><span>⛶</span></div>
   </div>
   <div class="cap">Measured on 720p, Mode A: 8.2 ms per frame at 2×, 16.4 ms at 4×. A 24 fps video allows 42 ms.</div>
-  <div class="foot">Frame: Morevna Project, CC BY 3.0</div>
+  <div class="foot">Frame: Bleach, episode 266</div>
 </section>
 
 <section class="slide" id="manga">
@@ -194,10 +260,50 @@
   <div class="foot">Privacy policy and security notes are included in the package</div>
 </section>
 
-<section class="slide" id="promo">
+<!-- default frame: Yamamoto, Bleach ep 266 at 9:00 (the stream is 480p); the store tile is ?s=promo-diag; after = Mode A, thin + darken lines, no anti-alias -->
+<section class="slide promo-slide bleed" id="promo">
+  <div class="cmp"><img data-k="after" alt=""><div class="b"><img data-k="before" alt=""></div><span class="tag l">480p</span><span class="tag r">Anime4Nerd</span><i class="bar"></i><b class="knob"><svg width="14" height="10" viewBox="0 0 14 10"><path d="M5 1 1 5l4 4M9 1l4 4-4 4" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></b></div>
+  <div class="fade"></div>
+  <div class="logo"><img src="../../icons/128.png" alt=""><h1>2×–8× <em>Anime4K</em>,<br>in your browser.</h1></div>
+  <div class="sub">original shaders<br>on your gpu</div>
+</section>
+
+<section class="slide promo-slide" id="promo-panel">
   <div class="logo"><img src="../../icons/128.png" alt="">Anime4Nerd</div>
-  <h1>2×–8× <em>Anime4K</em>,<br>in your browser.</h1>
-  <div class="sub">original shaders · on your gpu</div>
+  <h1>2×–8× <em>Anime4K</em>,<br>in your<br>browser.</h1>
+  <ul><li>Any web video, live</li><li>Thin &amp; darken lines</li><li>Manga readers too</li><li>Runs on your GPU</li></ul>
+  <div class="sub">free · open source · private</div>
+  <div class="cmp"><img data-k="after" alt=""><div class="b"><img data-k="before" alt=""></div><span class="tag l">480p</span><span class="tag r">Anime4Nerd</span><i class="bar"></i><b class="knob"><svg width="14" height="10" viewBox="0 0 14 10"><path d="M5 1 1 5l4 4M9 1l4 4-4 4" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></b></div>
+</section>
+
+<section class="slide promo-slide" id="promo-band">
+  <div class="cmp" data-z="1.15"><img data-k="after" alt=""><div class="b"><img data-k="before" alt=""></div><span class="tag l">480p</span><span class="tag r">Anime4Nerd</span><i class="bar"></i><b class="knob"><svg width="14" height="10" viewBox="0 0 14 10"><path d="M5 1 1 5l4 4M9 1l4 4-4 4" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></b></div>
+  <div class="logo"><img src="../../icons/128.png" alt=""></div>
+  <h1>2×–8× <em>Anime4K</em>, in your browser.</h1>
+  <div class="sub">Anime4Nerd · original shaders · on your gpu</div>
+</section>
+
+<section class="slide promo-slide" id="promo-frame">
+  <div class="logo"><img src="../../icons/128.png" alt="">Anime4Nerd</div>
+  <h1>2×–8× <em>Anime4K</em> · in your browser</h1>
+  <div class="cmp" data-z="1.15"><img data-k="after" alt=""><div class="b"><img data-k="before" alt=""></div><span class="tag l">480p</span><span class="tag r">Anime4Nerd</span><i class="bar"></i><b class="knob"><svg width="14" height="10" viewBox="0 0 14 10"><path d="M5 1 1 5l4 4M9 1l4 4-4 4" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></b></div>
+</section>
+
+<section class="slide promo-slide bleed" id="promo-diag">
+  <div class="cmp"><img data-k="after" alt=""><div class="b"><img data-k="before" alt=""></div><span class="tag l">480p</span><span class="tag r">Anime4Nerd</span><svg class="line" viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="58" y1="0" x2="42" y2="100" stroke="#fff" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><b class="knob"><svg width="14" height="10" viewBox="0 0 14 10"><path d="M5 1 1 5l4 4M9 1l4 4-4 4" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></b></div>
+  <div class="fade"></div>
+  <div class="loupe l"><img data-k="before" alt=""></div><div class="loupe r"><img data-k="after" alt=""></div>
+  <div class="logo"><img src="../../icons/128.png" alt=""><h1>2×–8× <em>Anime4K</em>,<br>in your browser.</h1></div>
+  <div class="sub">original shaders<br>on your gpu</div>
+</section>
+
+<section class="slide promo-slide" id="promo-duo">
+  <div class="logo"><img src="../../icons/128.png" alt="">Anime4Nerd</div>
+  <h1>2×–8× <em>Anime4K</em> · in your browser</h1>
+  <div class="cmp l" data-z="2.2"><img data-k="before" alt=""><span class="tag l">480p</span></div>
+  <div class="cmp r" data-z="2.2"><img data-k="after" alt=""><span class="tag r">Anime4Nerd</span></div>
+  <b class="knob"><svg width="14" height="10" viewBox="0 0 14 10"><path d="M1 5h11M8 1l4 4-4 4" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></b>
+  <div class="sub">same frame · mode a · thin + darken lines</div>
 </section>
 
 <script>
@@ -221,7 +327,38 @@
     foot.textContent = foot.textContent.replace('Chrome, Brave, Edge', 'Firefox');
   }
   document.getElementById(s).classList.add('on');
-  if (s === 'promo') document.documentElement.classList.add('promo');
+  if (s.indexOf('promo') === 0) {
+    // Crop both full-size frames the same way: cover the box, zoom, keep the focal point centered.
+    document.documentElement.classList.add('promo');
+    var fx = Number(q.get('fx') || 50) / 100, zq = Number(q.get('z') || 1);
+    var src = { before: q.get('before') || 'promo-before.png', after: q.get('after') || 'promo-after.png' };
+    var imgs = [].slice.call(document.querySelectorAll('#' + s + ' .cmp img[data-k]'));
+    Promise.all(imgs.map(function (img) {
+      img.src = src[img.dataset.k];
+      return img.decode().then(function () {
+        var box = img.closest('.cmp'), W = box.clientWidth, H = box.clientHeight;
+        var fy = Number(q.get('fy') || box.dataset.fy || 36) / 100;
+        var sc = Math.max(W / img.naturalWidth, H / img.naturalHeight) * zq * Number(box.dataset.z || 1);
+        var iw = img.naturalWidth * sc, ih = img.naturalHeight * sc;
+        img.style.width = iw + 'px'; img.style.height = ih + 'px';
+        img.style.left = Math.min(0, Math.max(W - iw, W / 2 - fx * iw)) + 'px';
+        img.style.top = Math.min(0, Math.max(H - ih, H / 2 - fy * ih)) + 'px';
+      });
+    })).then(function () {
+      // Zoom-in boxes: &lx=50&ly=36 the spot in % of the frame, &ls=0.66 box px per full-size px.
+      var lx = Number(q.get('lx') || 50) / 100, ly = Number(q.get('ly') || 36) / 100, ls = Number(q.get('ls') || 0.66);
+      var slide = document.getElementById(s);
+      var loupes = [].slice.call(slide.querySelectorAll('.loupe img[data-k]'));
+      return Promise.all(loupes.map(function (img) {
+        img.src = src[img.dataset.k];
+        return img.decode().then(function () {
+          var B = img.parentElement.clientWidth, iw = img.naturalWidth * ls, ih = img.naturalHeight * ls;
+          img.style.width = iw + 'px'; img.style.height = ih + 'px';
+          img.style.left = (B / 2 - lx * iw) + 'px'; img.style.top = (B / 2 - ly * ih) + 'px';
+        });
+      }));
+    }).then(function () { document.body.dataset.ready = '1'; });
+  }
   var LIMIT = 41.7, seed = 7;
   var rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   document.querySelectorAll('[data-bars]').forEach(function (box) {
