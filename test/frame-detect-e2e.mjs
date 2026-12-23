@@ -144,9 +144,11 @@ const ctx = isFirefox
     },
   })
   : await pw.chromium.launchPersistentContext(profile, {
-    headless: false, // unpacked extensions need a headed Chromium; the window is placed off-screen
+    // Headless by default (new headless mode loads extensions): a parked window still pops up on
+    // Wayland, where a program cannot place its own window. A4K_SHOW=1 opens a real window.
+    headless: !process.env.A4K_SHOW,
     executablePath: target,
-    args: ['--window-position=-32000,-32000', `--disable-extensions-except=${dist}`, `--load-extension=${dist}`,
+    args: [`--disable-extensions-except=${dist}`, `--load-extension=${dist}`,
       '--disable-features=DisableLoadExtensionCommandLineSwitch', '--autoplay-policy=no-user-gesture-required'],
   });
 

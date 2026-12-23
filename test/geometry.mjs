@@ -177,10 +177,12 @@ const port = server.address().port;
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'a4k-geom-profile-'));
 const ctx = await chromium.launchPersistentContext(profile, {
-  headless: false,
+  // Headless by default (new headless mode loads extensions): a window parked off-screen still
+  // pops up on Wayland, where a program cannot place its own window. A4K_SHOW=1 opens a real
+  // window (real GPU).
+  headless: !process.env.A4K_SHOW,
   executablePath: exe,
-  // A real window (real GPU), parked off-screen so it does not pop up; A4K_SHOW=1 shows it.
-  args: [...(process.env.A4K_SHOW ? [] : ['--window-position=-32000,-32000']), `--disable-extensions-except=${dist}`, `--load-extension=${dist}`, '--autoplay-policy=no-user-gesture-required'],
+  args: [`--disable-extensions-except=${dist}`, `--load-extension=${dist}`, '--autoplay-policy=no-user-gesture-required'],
 });
 let failures = 0;
 // The clips are 6 s and loop: each loop seeks back to the start, and a seek hides the canvas until

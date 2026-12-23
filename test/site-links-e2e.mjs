@@ -30,11 +30,12 @@ const results = [];
 const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`); };
 
 const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), 'a4k-links-prof-')), {
-  headless: false,
+  // Headless by default (new headless mode loads extensions): a window parked off-screen still
+  // pops up on Wayland, where a program cannot place its own window. A4K_SHOW=1 opens a real one.
+  headless: !process.env.A4K_SHOW,
   executablePath: exe,
   viewport: { width: 380, height: 640 },
-  // Parked off-screen so it does not pop up; A4K_SHOW=1 shows it.
-  args: [...(process.env.A4K_SHOW ? [] : ['--window-position=-32000,-32000']), `--disable-extensions-except=${dist}`, `--load-extension=${dist}`],
+  args: [`--disable-extensions-except=${dist}`, `--load-extension=${dist}`],
 });
 // Answer the site's pages with a stub where Playwright can intercept them. The uninstall tab is
 // opened by the browser itself and may bypass this and load the real page; the test never fills
