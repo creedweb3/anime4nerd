@@ -132,7 +132,7 @@ AMO takes 1280×800 screenshots (shown smaller). The Chrome set in `docs/store/`
 in the same order as the Chrome listing:
 
 1. `anime4nerd-firefox-1-hero.png`
-2. `anime4nerd-2-compare.png` (Morevna Project frame, CC BY 3.0, credited on the image)
+2. `anime4nerd-2-compare.png` (480p Bleach frame, before/after)
 3. `anime4nerd-firefox-3-manga.png`
 4. `anime4nerd-firefox-4-color.png`
 5. `anime4nerd-5-privacy.png`

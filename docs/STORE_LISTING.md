@@ -35,7 +35,6 @@ Requirements
 Chrome / Brave / Edge 116+, a GPU with WebGL2. The video must be served with CORS (most players do this). DRM video (Widevine) cannot be read by any extension.
 
 Not affiliated with bloc97 or any streaming site. Anime4K is MIT licensed.
-Screenshot credits: the before/after image uses "A snapshot from the 2012 demo release from the Morevna Project" by Morevna Project (morevnaproject.org), licensed CC BY 3.0 (creativecommons.org/licenses/by/3.0). Cropped and upscaled for comparison. No endorsement implied.
 
 **Permission justifications (store form):**
 - `storage`: saves the chosen preset, color settings and profiles, which sites and manga readers are switched on, whether the user has a report ticket on our website (yes or no), and local usage counts (upscaled time and episodes) that decide when the popup shows a "rate it" card. Stays on the device; nothing is sent.
@@ -47,7 +46,7 @@ Screenshot credits: the before/after image uses "A snapshot from the 2012 demo r
 
 **Screenshots (1280×800, in `docs/store/`, uploaded for 1.3.0 in this order; the store allows 5):**
 1. `anime4nerd-1-hero.png`: headline + the real 1.3.0 popup (upscale tab).
-2. `anime4nerd-2-compare.png`: before/after wipe (A+A + darken lines) on a Morevna Project frame (CC BY 3.0, credited on the image).
+2. `anime4nerd-2-compare.png`: before/after wipe (Mode A + thin + darken lines) on a 480p Bleach frame (ep 266, 9:00); source `design/store/shot-2-compare.html`, frames `docs/store/promo-before.png` / `promo-after.png`.
 3. `anime4nerd-3-manga.png`: manga mode, the real popup on a 30-page chapter with its page map.
 4. `anime4nerd-4-color.png`: color controls, the real popup's color tab.
 5. `anime4nerd-5-privacy.png`: privacy summary (nothing about you is sent; manga mode only downloads reader images).
@@ -56,7 +55,7 @@ Hero, manga and color show the real popup: `docs/store/shots.html` frames `test/
 (fictional names, no real shows). Render them over http from the repo root at 1280×800 (see the comment
 at the top of `shots.html`); the earlier presets, performance and fullscreen images were retired in 1.3.0.
 
-**Promo tile 440×280:** `docs/store/anime4nerd-promo-440x280.png` (regenerated for 1.1 from `shots.html?s=promo`, "2×–8×").
+**Promo tile 440×280:** `docs/store/anime4nerd-promo-440x280.png`, from `shots.html?s=promo-diag`: the same Bleach frame with a diagonal before/after split and a zoom-in box on each side.
 
 ## Store fields
 

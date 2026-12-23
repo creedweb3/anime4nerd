@@ -12,7 +12,7 @@ Anime4Nerd bundles the following third-party work.
 Anime4K is the work of bloc97 and contributors. Anime4Nerd only loads these
 shaders in a browser; it does not modify them.
 
-## Store screenshot artwork (not shipped in the extension)
+## Website and README artwork (not shipped in the extension)
 
 - Image: "A snapshot from the 2012 demo release from the Morevna Project"
 - Author: Morevna Project (https://morevnaproject.org/)
@@ -21,8 +21,8 @@ shaders in a browser; it does not modify them.
 - No endorsement by the Morevna Project is implied.
 - Changes: scaled 2× with browser bilinear filtering (left) and with Anime4K
   A+A plus Darken Lines (right), cropped, and composited into a comparison image.
-- Used only in the store listing screenshot `docs/store/anime4nerd-2-compare.png`;
-  the credit is printed on the image.
+- Used in the website's before/after frames (`site/assets/frame-*.png`) and the
+  README banner, credited next to them. The store screenshots no longer use it.
 
 ## Website browser icons (not shipped in the extension)
 
