@@ -239,15 +239,19 @@ function paintHdrNote() {
   if (!note) return;
   const { ok, why, tip } = hdrSupport();
   const on = cur.hdr.hdrPeak > 1;
-  note.textContent = !ok ? why : !on ? 'off: set a peak above 1.0×' : !cur.on ? 'off: colors are switched off' : 'brighter highlights on this screen';
+  // As the color tab's dot: HDR reaches an upscaled video, or any while "also use colors" is on.
+  const reaches = (upscaled ?? true) || cur.always;
+  note.textContent = !ok ? why : !on ? 'off: set a peak above 1.0×' : !cur.on ? 'off: colors are switched off'
+    : !reaches ? 'off for this video: it is not upscaled' : 'brighter highlights on this screen';
   note.classList.toggle('bad', !ok);
   if (tip) note.dataset.tip = tip; else delete note.dataset.tip;
   // The tab's dot: only while a peak is set; green when it reaches the screen, else red.
   const dot = document.getElementById('h-dot');
   if (dot) {
     dot.hidden = !on;
-    dot.classList.toggle('off', !ok || !cur.on);
-    dot.setAttribute('aria-label', ok && cur.on ? 'hdr in use' : 'hdr not in use');
+    const used = ok && cur.on && reaches;
+    dot.classList.toggle('off', !used);
+    dot.setAttribute('aria-label', used ? 'hdr in use' : 'hdr not in use');
   }
   document.getElementById('hdr-group')?.classList.toggle('hdr-na', !ok);
   const max = document.getElementById('hdr-max');
@@ -586,6 +590,7 @@ export function setColorVideo(isUpscaled: boolean | null): void {
   if (isUpscaled === upscaled) return;
   upscaled = isUpscaled;
   paintDot();
+  paintHdrNote();
 }
 
 /**
@@ -695,7 +700,7 @@ export function initColorTab(): void {
       list.append(sliders[k].el);
     }
   }
-  // Firefox has WebGPU but no extended tone mapping: HDR output cannot work there (hdr.ts hdrDisplay).
+  // Firefox has WebGPU but no extended tone mapping: HDR output cannot work there (hdr-support.ts).
   if (__FIREFOX__) byQ<HTMLElement>('.c-tab[data-t="hdr"]').hidden = true;
   const hdrList = byQ<HTMLElement>('#hdr-list');
   for (const k of HDR_KEYS) {

@@ -10,7 +10,7 @@ import {
 } from './settings';
 import type { Anime4kRenderer } from './gpu';
 import { type ColorState, type ColorValues, type HdrValues, DEFAULT_COLOR, appliedColor, appliedHdr, loadColor, onColorChanged } from './color';
-import { hdrDisplay } from './hdr';
+import { hdrDisplay } from './hdr-support';
 import { EMPTY_META, type MediaMeta, type PageLabel, collectPageMeta, mediaSessionMeta } from './media-meta';
 import { uploadSize } from './video-size';
 import { FullscreenMenu } from './fullscreen-menu';

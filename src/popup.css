@@ -654,8 +654,8 @@ body:has(#mode[aria-expanded="true"]) .bar > :not(#modeChip) { pointer-events: n
 .drm-banner svg { flex: none; margin-top: 1px; }
 .drm-banner b { font-weight: 600; }
 .drm-banner small { display: block; font-size: 10px; color: rgba(var(--r), 0.75); }
-body.drm .c-tabs, body.drm .tab-upscale, body.drm .tab-color { opacity: 0.4; transition: opacity 0.15s; }
-body.drm .c-tabs:hover, body.drm .tab-upscale:hover, body.drm .tab-color:hover { opacity: 0.85; }
+body.drm .c-tabs, body.drm .tab-upscale, body.drm .tab-color, body.drm .tab-hdr { opacity: 0.4; transition: opacity 0.15s; }
+body.drm .c-tabs:hover, body.drm .tab-upscale:hover, body.drm .tab-color:hover, body.drm .tab-hdr:hover { opacity: 0.85; }
 
 /* folder tabs under the video card: upscale · color · hdr · screen (popup-color.ts); hidden ones take no column */
 .c-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-bottom: -1px; position: relative; z-index: 1; }
@@ -675,6 +675,7 @@ body.no-tabs #c-tabs, body.no-tabs .tab-color, body.no-tabs .tab-hdr { display: 
 .tab-hdr { display: none; }
 body[data-tab="hdr"] .tab-hdr { display: block; }
 body[data-tab="hdr"] .tab-upscale, body[data-tab="hdr"] .tab-color { display: none; }
+body.no-tabs[data-tab="hdr"] .tab-hdr { display: none; } /* no tabs: the upscale side alone, as on the color tab */
 .tab-hdr .panel-head { align-items: baseline; gap: 8px; }
 /* The screen tab (popup-screen.ts): a last folder tab, only while the screen and the video differ in shape. */
 .tab-screen { display: none; }
@@ -694,7 +695,7 @@ body[data-tab="screen"] .tab-upscale, body[data-tab="screen"] .tab-color, body[d
 .shape.stretch i { inset: 0; }
 .fit-tile[aria-checked="true"] .shape { border-color: var(--on); }
 .fit-foot { margin: 8px 0 0; color: var(--faint); font-size: 10px; }
-body.no-tabs[data-tab="color"] .tab-upscale { display: block; }
+body.no-tabs[data-tab="color"] .tab-upscale, body.no-tabs[data-tab="hdr"] .tab-upscale { display: block; }
 .tab-upscale #perf > .panel-head { display: none; }
 
 /* color sliders: name · track · ↺ · number ------------------------------------------ */

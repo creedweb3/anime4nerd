@@ -277,16 +277,6 @@ fn clipDepth(uv: vec2f) -> f32 {
   return vec4f(toEncoded(rollOff(hdr)), 1.0);
 }`;
 
-/**
- * The display reports HDR, and this browser can draw past white: WebGPU, extended tone mapping,
- * VideoFrame. Firefox has WebGPU but ignores toneMapping (createHdrPresenter would say no after
- * building a renderer for nothing), so the Firefox build never tries.
- */
-export function hdrDisplay(): boolean {
-  return !__FIREFOX__ && typeof navigator !== 'undefined' && 'gpu' in navigator && typeof VideoFrame === 'function'
-    && matchMedia('(dynamic-range: high)').matches;
-}
-
 // GPUTextureUsage / GPUBufferUsage values (the DOM lib lacks the constants).
 const TEX = 0x04 | 0x10; // TEXTURE_BINDING | RENDER_ATTACHMENT
 const UNIFORM = 0x40 | 0x08; // UNIFORM | COPY_DST
@@ -312,10 +302,6 @@ export async function createHdrPresenter(out: HTMLCanvasElement, onError: (msg: 
   const extended = probe?.getConfiguration?.()?.toneMapping?.mode === 'extended';
   probe?.unconfigure();
   if (!extended) { device.destroy(); return null; }
-
-  const ctx = out.getContext('webgpu') as GPUCanvasContext | null;
-  if (!ctx) { device.destroy(); return null; }
-  ctx.configure(config);
 
   let destroyed = false;
   void device.lost.then((info) => { if (!destroyed) onError(`The GPU connection for HDR was lost (${info.message || info.reason}).`); });
@@ -347,6 +333,11 @@ export async function createHdrPresenter(out: HTMLCanvasElement, onError: (msg: 
     layout: sceneP.getBindGroupLayout(0),
     entries: [{ binding: 0, resource: views[2] }, { binding: 1, resource: scenes[1 - i].createView() }, { binding: 2, resource: { buffer: sceneU } }],
   }));
+  // The page's canvas last: a canvas takes one kind of context for good, so anything failing above
+  // leaves it free for WebGL (gpu.ts then draws in SDR).
+  const ctx = out.getContext('webgpu') as GPUCanvasContext | null;
+  if (!ctx) { device.destroy(); return null; }
+  ctx.configure(config);
   let frameNo = 0;
   let last = 0; // performance.now() of the last frame, 0 = none yet
   let cur = 0; // which scene texture this frame writes
