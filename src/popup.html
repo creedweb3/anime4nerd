@@ -15,6 +15,15 @@
         <div class="mode-opt" id="mode-opt-manga" role="option" data-mode="manga" aria-selected="false"><b>manga</b><small>pages only</small></div>
       </div>
     </span>
+    <!-- Shader size (Settings.shaders): auto (default) and hq = Anime4K's largest, VL, switching to M when the GPU lags; fast = M. Same list as the mode's. -->
+    <span class="chip mode" id="netChip">
+      <button type="button" id="net" role="combobox" aria-label="Shaders" aria-haspopup="listbox" aria-expanded="false" aria-controls="net-list" data-tip="Shaders: auto (Anime4K's largest, VL, switching to M when the GPU falls behind or VL is not worth its time), hq (VL, switching to M only when frames drop) or fast (M: about a third of the GPU work, nearly the same picture)">auto</button>
+      <div class="mode-list" id="net-list" role="listbox" aria-label="Shaders" hidden>
+        <div class="mode-opt" id="net-opt-auto" role="option" data-net="auto" aria-selected="true"><b>auto</b><small>hq, fast if the GPU lags</small></div>
+        <div class="mode-opt" id="net-opt-hq" role="option" data-net="hq" aria-selected="false"><b>hq</b><small>VL, fast only on drops</small></div>
+        <div class="mode-opt" id="net-opt-fast" role="option" data-net="fast" aria-selected="false"><b>fast</b><small>M, a third of the GPU</small></div>
+      </div>
+    </span>
     <span class="chip" id="hint">off</span>
     <span class="chip grow" id="gpuchip">gpu —</span>
     <span class="chip" id="clock"></span>

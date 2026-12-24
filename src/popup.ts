@@ -1,5 +1,5 @@
 import {
-  Message, Mode, PRESETS, Settings, Suggest, VideoInfo, capNote, frameVerdict, liftLoadCap, loadSettings, onSettingsChanged, onSourcesChanged, saveSettings,
+  Message, Mode, PRESETS, Settings, Shaders, Suggest, VideoInfo, capNote, frameVerdict, liftLoadCap, loadSettings, onSettingsChanged, onSourcesChanged, saveSettings,
   setSource,
 } from './settings';
 import { EMPTY_META, MediaMeta, videoLabel } from './media-meta';
@@ -160,98 +160,110 @@ document.addEventListener('keydown', (e) => {
 // The browser's own right-click menu (Back, Reload, Inspect) is not part of the popup.
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
-// --- mode dropdown: a button and a list of the popup's own (WAI-ARIA select-only combobox) ---
+// --- dropdowns (mode, shaders): a button and a list of the popup's own (WAI-ARIA select-only combobox) ---
 // The keyboard focus stays on the button; the highlighted row is its aria-activedescendant.
 const TYPEAHEAD_MS = 500;
-const modeList = $('#mode-list');
-const modeOpts = [...modeList.querySelectorAll<HTMLElement>('[role="option"]')];
-let modeActive = 0; // the highlighted row while the list is open
-let typed = '';
-let typedAt = 0;
 
-function paintMode(m: Mode) {
-  modeBtn.value = m;
-  if (modeBtn.textContent !== m) modeBtn.textContent = m;
-  for (const o of modeOpts) o.setAttribute('aria-selected', String(o.dataset.mode === m));
-}
+interface Dropdown { chip: HTMLElement; list: HTMLElement; open(on: boolean): void; paint(value: string): void }
 
-function setModeActive(i: number) {
-  modeActive = Math.max(0, Math.min(modeOpts.length - 1, i));
-  modeOpts.forEach((o, n) => o.classList.toggle('active', n === modeActive));
-  modeBtn.setAttribute('aria-activedescendant', modeOpts[modeActive].id);
-}
+/** One chip dropdown: its options' values are their data-<key>; pick() gets a value the user chose, again() the one already chosen. */
+function dropdown(chip: HTMLElement, btn: HTMLButtonElement, key: string, pick: (value: string) => void, again?: (value: string) => void): Dropdown {
+  const list = chip.querySelector<HTMLElement>('[role="listbox"]')!;
+  const opts = [...list.querySelectorAll<HTMLElement>('[role="option"]')];
+  const valueOf = (o: HTMLElement) => o.dataset[key]!;
+  let active = 0; // the highlighted row while the list is open
+  let typed = '';
+  let typedAt = 0;
 
-function openModeList(open: boolean) {
-  if (open === !modeList.hidden) return;
-  modeList.hidden = !open;
-  modeBtn.setAttribute('aria-expanded', String(open));
-  if (open) {
-    hideTip();
-    document.body.scrollTop = 0; // the list hangs under the chip: a scrolled popup goes to the top first
-    setModeActive(modeOpts.findIndex((o) => o.dataset.mode === modeBtn.value));
-  } else {
-    modeBtn.removeAttribute('aria-activedescendant');
-    typed = '';
+  function paint(v: string) {
+    btn.value = v;
+    if (btn.textContent !== v) btn.textContent = v;
+    for (const o of opts) o.setAttribute('aria-selected', String(valueOf(o) === v));
   }
-}
-
-function pickMode(i: number) {
-  const m = modeOpts[i].dataset.mode as Mode;
-  openModeList(false);
-  if (m === modeBtn.value) return;
-  paintMode(m);
-  void saveSettings({ mode: m });
-}
-
-function modeOptAt(e: Event): number {
-  return modeOpts.indexOf((e.target as Element).closest<HTMLElement>('[role="option"]')!);
-}
-
-/** Arrows, Home and End move the highlight (opening the list first); letters jump to a name. */
-function onModeKey(e: KeyboardEvent) {
-  const open = !modeList.hidden;
-  const at = open ? modeActive : modeOpts.findIndex((o) => o.dataset.mode === modeBtn.value);
-  let to = -1;
-  if (e.key === 'Escape') {
-    if (!open) return; // closed: Esc closes the popup as usual
-    e.stopPropagation();
-    openModeList(false);
-  } else if (e.key === 'ArrowDown') to = open ? at + 1 : at;
-  else if (e.key === 'ArrowUp') to = open ? at - 1 : at;
-  else if (e.key === 'Home') to = 0;
-  else if (e.key === 'End') to = modeOpts.length - 1;
-  else if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-    typed = e.timeStamp - typedAt > TYPEAHEAD_MS ? e.key.toLowerCase() : typed + e.key.toLowerCase();
-    typedAt = e.timeStamp;
-    // The same letter again goes to the next name that starts with it ("a": auto, then anime).
-    const repeat = [...typed].every((ch) => ch === typed[0]);
-    const want = repeat ? typed[0] : typed;
-    for (let n = 0; n < modeOpts.length && to < 0; n += 1) {
-      const i = (at + n + (repeat ? 1 : 0)) % modeOpts.length;
-      if (modeOpts[i].dataset.mode!.startsWith(want)) to = i;
+  function setActive(i: number) {
+    active = Math.max(0, Math.min(opts.length - 1, i));
+    opts.forEach((o, n) => o.classList.toggle('active', n === active));
+    btn.setAttribute('aria-activedescendant', opts[active].id);
+  }
+  function open(on: boolean) {
+    if (on === !list.hidden) return;
+    list.hidden = !on;
+    btn.setAttribute('aria-expanded', String(on));
+    if (on) {
+      hideTip();
+      document.body.scrollTop = 0; // the list hangs under the chip: a scrolled popup goes to the top first
+      setActive(opts.findIndex((o) => valueOf(o) === btn.value));
+    } else {
+      btn.removeAttribute('aria-activedescendant');
+      typed = '';
     }
-    if (to < 0) return;
-  } else return; // Enter and Space reach the button as a click
-  e.preventDefault();
-  if (to >= 0) { openModeList(true); setModeActive(to); }
+  }
+  function choose(i: number) {
+    const v = valueOf(opts[i]);
+    open(false);
+    if (v === btn.value) { again?.(v); return; }
+    paint(v);
+    pick(v);
+  }
+  const optAt = (e: Event) => opts.indexOf((e.target as Element).closest<HTMLElement>('[role="option"]')!);
+
+  /** Arrows, Home and End move the highlight (opening the list first); letters jump to a name. */
+  btn.addEventListener('keydown', (e) => {
+    const isOpen = !list.hidden;
+    const at = isOpen ? active : opts.findIndex((o) => valueOf(o) === btn.value);
+    let to = -1;
+    if (e.key === 'Escape') {
+      if (!isOpen) return; // closed: Esc closes the popup as usual
+      e.stopPropagation();
+      open(false);
+    } else if (e.key === 'ArrowDown') to = isOpen ? at + 1 : at;
+    else if (e.key === 'ArrowUp') to = isOpen ? at - 1 : at;
+    else if (e.key === 'Home') to = 0;
+    else if (e.key === 'End') to = opts.length - 1;
+    else if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      typed = e.timeStamp - typedAt > TYPEAHEAD_MS ? e.key.toLowerCase() : typed + e.key.toLowerCase();
+      typedAt = e.timeStamp;
+      // The same letter again goes to the next name that starts with it ("a": auto, then anime).
+      const repeat = [...typed].every((ch) => ch === typed[0]);
+      const want = repeat ? typed[0] : typed;
+      for (let n = 0; n < opts.length && to < 0; n += 1) {
+        const i = (at + n + (repeat ? 1 : 0)) % opts.length;
+        if (valueOf(opts[i]).startsWith(want)) to = i;
+      }
+      if (to < 0) return;
+    } else return; // Enter and Space reach the button as a click
+    e.preventDefault();
+    if (to >= 0) { open(true); setActive(to); }
+  });
+  // A click from the keyboard (Enter, Space: detail 0) on the open list picks the highlighted row.
+  btn.addEventListener('click', (e) => {
+    const isOpen = !list.hidden;
+    if (isOpen && e.detail === 0) choose(active); else open(!isOpen);
+  });
+  btn.addEventListener('blur', () => open(false));
+  list.addEventListener('mousedown', (e) => e.preventDefault()); // a press on a row must not take the focus off the button
+  list.addEventListener('pointermove', (e) => { const i = optAt(e); if (i >= 0 && i !== active) setActive(i); });
+  list.addEventListener('click', (e) => { const i = optAt(e); if (i >= 0) choose(i); });
+  return { chip, list, open, paint };
 }
 
-// A click from the keyboard (Enter, Space: detail 0) on the open list picks the highlighted row.
-modeBtn.addEventListener('click', (e) => {
-  const open = !modeList.hidden;
-  if (open && e.detail === 0) pickMode(modeActive); else openModeList(!open);
-});
-modeBtn.addEventListener('keydown', onModeKey);
-modeBtn.addEventListener('blur', () => openModeList(false));
-// A press outside the open list only closes it: caught before any button sees it (capture
+const modeDropdown = dropdown($('#modeChip'), modeBtn, 'mode', (m) => void saveSettings({ mode: m as Mode }));
+// Settings.shaders. hq or auto picked again: run VL again even if this video fell back to M (as an upscale picked again).
+const netDropdown = dropdown($('#netChip'), $<HTMLButtonElement>('#net'), 'net', (v) => void saveSettings({ shaders: v as Shaders }),
+  (v) => { if (v !== 'fast') void liftLoadCap().catch(() => {}); });
+const dropdowns = [modeDropdown, netDropdown];
+function paintMode(m: Mode) { modeDropdown.paint(m); }
+
+// A press outside an open list only closes it: caught before any button sees it (capture
 // phase), and its click is swallowed, so the control under the dimmed popup does not fire.
 let swallowClick = false;
 document.addEventListener('pointerdown', (e) => {
   swallowClick = false; // a press that ended without a click (dragged away) must not eat the next one
-  if (modeList.hidden || $('#modeChip').contains(e.target as Node)) return;
+  const openOne = dropdowns.find((d) => !d.list.hidden);
+  if (!openOne || openOne.chip.contains(e.target as Node)) return;
   e.preventDefault();
   e.stopPropagation();
-  openModeList(false);
+  openOne.open(false);
   swallowClick = true;
 }, true);
 document.addEventListener('click', (e) => {
@@ -260,14 +272,12 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   e.stopPropagation();
 }, true);
-modeList.addEventListener('mousedown', (e) => e.preventDefault()); // a press on a row must not take the focus off the button
-modeList.addEventListener('pointermove', (e) => { const i = modeOptAt(e); if (i >= 0 && i !== modeActive) setModeActive(i); });
-modeList.addEventListener('click', (e) => { const i = modeOptAt(e); if (i >= 0) pickMode(i); });
 function mode(): Mode { return settings ? settings.mode : 'auto'; }
 
 function paintSettings(s: Settings) {
   settings = s;
   paintMode(s.mode);
+  netDropdown.paint(s.shaders);
   presetNameEl.textContent = PRESETS.find((p) => p.value === s.preset)?.label ?? s.preset;
   for (const b of presetsEl.querySelectorAll<HTMLButtonElement>('[data-preset]')) {
     b.setAttribute('aria-checked', String(b.dataset.preset === s.preset));
@@ -456,7 +466,7 @@ function patchCard(c: Card, v: VideoInfo, open: boolean) {
   const out = v.stats ? `${v.stats.outputWidth}×${v.stats.outputHeight}` : pLabel(outH);
   const scale = v.height ? Math.round(outH / v.height) : 0;
   // " · 8× capped: GPU limit": the card says "· 8× capped", the tooltip says why.
-  const cap = v.stats && settings ? capNote(settings.upscale, scale, v.loadCapped) : '';
+  const cap = v.stats && settings ? capNote(settings.upscale, scale, v.loadCapped, v.vlCapped) : '';
   const capTip = cap.replace(/^ · /, '');
   const output = `→ ${out} (${scale}×)${cap.replace(/: .*$/, '')}`;
   const frames = v.frameHost !== tabHost ? `player frame: ${v.frameHost} · stream: ${v.mediaHost}` : `stream: ${v.mediaHost}`;

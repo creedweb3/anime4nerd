@@ -84,18 +84,48 @@ worker, the add-on id `anime4nerd@creedweb3.github.io`, desktop Firefox 140+
 
 ## Presets
 
-The standard Anime4K mpv mappings.
+The standard Anime4K mpv mappings. The main restore and x2 steps run the VL or the M networks
+(`Settings.shaders`, the popup's shaders box beside the mode and the fullscreen menu; the
+renderer gets `vl`, `chain.ts` `anime4kFiles`); the extra steps of A+A, B+B, C+A and of upscales
+past 2x are M either way.
 
-| Preset | Shader chain |
-|---|---|
-| Mode A | Clamp_Highlights → Restore_CNN_VL → Upscale_CNN_x2_VL |
-| Mode B | Clamp_Highlights → Restore_CNN_Soft_VL → Upscale_CNN_x2_VL |
-| Mode C | Clamp_Highlights → Upscale_Denoise_CNN_x2_VL |
-| A+A | Mode A → Restore_CNN_M |
-| B+B | Mode B → Restore_CNN_Soft_M |
-| C+A | Mode C → Restore_CNN_M |
+- **auto** (default): VL, switched to M for the video when it drops frames because of the GPU
+  (the load cap's rules, below) or when VL's smoothed GPU time passes half the frame limit
+  (`load-cap.ts` `vlWorth`: it adds little to see).
+- **hq**: VL, switched to M only on dropped frames.
+- **fast**: M.
+
+The switch to M comes before any lower scale: at 4x a lagging VL chain becomes 4x M, and only if
+that still drops frames does the scale step down. It is checked like a scale cap (if the drops
+do not ease, VL comes back and the next switch needs a longer drop) and holds for the video until
+a setting changes or the user picks hq or auto again. The card then shows "VL capped".
+
+| Preset | M chain (fast) | VL steps (hq, auto) |
+|---|---|---|
+| Mode A | Clamp_Highlights → Restore_CNN_M → Upscale_CNN_x2_M | Restore_CNN_VL → Upscale_CNN_x2_VL |
+| Mode B | Clamp_Highlights → Restore_CNN_Soft_M → Upscale_CNN_x2_M | Restore_CNN_Soft_VL → Upscale_CNN_x2_VL |
+| Mode C | Clamp_Highlights → Upscale_Denoise_CNN_x2_M | Upscale_Denoise_CNN_x2_VL |
+| A+A | Mode A → Restore_CNN_M | |
+| B+B | Mode B → Restore_CNN_Soft_M | |
+| C+A | Mode C → Restore_CNN_M | |
 
 Line effects append `Anime4K_Darken_HQ` and/or `Anime4K_Thin_HQ`.
+
+### M or VL
+
+Why auto switches to M so readily (measured 2026-12-24 on an RTX 2060 in Brave):
+
+- **Picture**: 24 frames from eight shows (Bleach, Dragon Ball, DBZ, Daima, One Piece ep 50 and
+  ep 1100, Demon Slayer, JJK), Mode A at 2x. VL and M differ by more than 8 levels on 0.9% of
+  pixels, SSIM 0.992 between them, and only along line edges. Shrunk to half and upscaled back,
+  M was closer to the original frame than VL on 16 of the 24 frames (SSIM within ±0.005 per show).
+- **Networks alone** (1080p to 4K, every frame drawn in full): Mode A 15.2 ms with VL, 5.2 ms
+  with M; Mode C 8.0 / 3.6 ms; A+A 22.9 / 12.3 ms.
+- **Live playback** (one minute per episode, the extension's own timings, frame reuse and
+  anti-alias on): 4K output 16.0 ms with VL, 12.5 ms with M; SD sources 6-9 ms, 6-7 ms with M.
+  The rest of a frame (upload, presenting) costs the same either way, so M saves most on GPUs
+  where the networks are most of the frame: a contributor measured 143 ms (VL) against 34 ms (M)
+  per 1080p frame on an Apple M2 in Firefox.
 
 Passes that read the same inputs at the same size (the two halves of each 8-channel layer) run
 as one draw with several outputs (`fusePasses` in `src/mpv-hooks.ts`); the output is

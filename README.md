@@ -23,7 +23,7 @@ Switch it on for any web video and every frame is restored and upscaled 2× to 8
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/store/anime4nerd-1-hero.png" alt="The popup on a video"><br><b>Any web video, one switch.</b> Six presets, line effects, 2× to 8× output, a live GPU meter, and a per-site switch that remembers the next episode.</td>
+<td width="50%" valign="top"><img src="docs/store/anime4nerd-1-hero.png" alt="The popup on a video"><br><b>Any web video, one switch.</b> Six presets, line effects, shaders that adapt to your GPU, 2× to 8× output, a live GPU meter, and a per-site switch that remembers the next episode.</td>
 <td width="50%" valign="top"><img src="docs/store/anime4nerd-2-compare.png" alt="Before and after"><br><b>Cleaner lines, less blur.</b> bloc97's original Anime4K shaders, unchanged, run through WebGL2. No third-party port.</td>
 </tr>
 <tr>
