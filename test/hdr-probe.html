@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Anime4Nerd: HDR canvas probe</title>
+<style>
+:root { color-scheme: dark; --line: #262626; --fg: #e4e4e4; --dim: #8d8d8d; --ok: #9fd3a8; --bad: #e39a9a; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 28px 32px 60px; background: #050505; color: var(--fg); font: 12px/1.5 "JetBrains Mono", Consolas, ui-monospace, monospace; }
+h1 { margin: 0 0 6px; font-size: 13px; }
+p { margin: 0 0 14px; max-width: 900px; color: var(--dim); }
+table { border-collapse: collapse; margin: 0 0 22px; }
+td { border: 1px solid var(--line); padding: 4px 10px; vertical-align: top; }
+td:first-child { color: var(--dim); }
+.ok { color: var(--ok); } .bad { color: var(--bad); }
+.path { margin: 0 0 26px; }
+.path h2 { margin: 0 0 4px; font-size: 12px; }
+canvas { display: block; width: 768px; height: 192px; border: 1px solid var(--line); background: #000; }
+.legend { display: grid; grid-template-columns: repeat(4, 192px); color: var(--dim); font-size: 10px; margin-top: 4px; }
+</style>
+</head>
+<body>
+<h1>HDR canvas probe</h1>
+<p>
+  Each canvas below tries to show brighter-than-white. Top row: four patches at 1.0 (SDR white),
+  2.0, 4.0 and 8.0. Bottom row: a ramp from 0 to 8. On an HDR display (Windows: Settings &gt; Display
+  &gt; Use HDR on), a working path shows the 2.0 / 4.0 / 8.0 patches clearly brighter than the
+  1.0 patch and the ramp keeps getting brighter past its first eighth. A path that does not work
+  shows all four patches the same white, and the ramp flat after its first eighth.
+</p>
+<table id="facts"></table>
+
+<div class="path"><h2>A. WebGPU, rgba16float, toneMapping: extended</h2><canvas id="gpu" width="768" height="192"></canvas>
+  <div class="legend"><span>1.0</span><span>2.0</span><span>4.0</span><span>8.0</span></div></div>
+<div class="path"><h2>B. WebGL2, drawingBufferStorage(RGBA16F) + drawingBufferToneMapping extended</h2><canvas id="gl" width="768" height="192"></canvas>
+  <div class="legend"><span>1.0</span><span>2.0</span><span>4.0</span><span>8.0</span></div></div>
+<div class="path"><h2>C. WebGPU canvas fed from a WebGL2 canvas (copyExternalImageToTexture), x8 expansion in WebGPU</h2><canvas id="bridge" width="768" height="192"></canvas>
+  <div class="legend"><span>1.0</span><span>2.0</span><span>4.0</span><span>8.0</span></div></div>
+
+<script type="module">
+const facts = document.getElementById('facts');
+const row = (k, v, good) => {
+  const tr = facts.insertRow();
+  tr.insertCell().textContent = k;
+  const td = tr.insertCell();
+  td.textContent = String(v);
+  if (good !== undefined) td.className = good ? 'ok' : 'bad';
+};
+
+row('user agent', navigator.userAgent);
+row('(dynamic-range: high)', matchMedia('(dynamic-range: high)').matches, matchMedia('(dynamic-range: high)').matches);
+row('(video-dynamic-range: high)', matchMedia('(video-dynamic-range: high)').matches);
+row('screen.colorDepth', screen.colorDepth);
+row('navigator.gpu', !!navigator.gpu, !!navigator.gpu);
+const glProto = window.WebGL2RenderingContext?.prototype ?? {};
+row('WebGL2 drawingBufferStorage', 'drawingBufferStorage' in glProto, 'drawingBufferStorage' in glProto);
+row('WebGL2 drawingBufferToneMapping', 'drawingBufferToneMapping' in glProto, 'drawingBufferToneMapping' in glProto);
+row('canvas.configureHighDynamicRange', 'configureHighDynamicRange' in HTMLCanvasElement.prototype);
+
+// Value at canvas position (u in 0..1, v in 0..1): top half patches, bottom half ramp.
+const WGSL_VALUE = `
+fn value(uv: vec2f) -> f32 {
+  if (uv.y < 0.5) {
+    let i = floor(uv.x * 4.0);
+    return exp2(i);
+  }
+  return uv.x * 8.0;
+}`;
+const GLSL_VALUE = `
+float value(vec2 uv) {
+  if (uv.y < 0.5) return exp2(floor(uv.x * 4.0));
+  return uv.x * 8.0;
+}`;
+
+const WGSL_VS = `
+struct V { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
+@vertex fn vs(@builtin(vertex_index) i: u32) -> V {
+  let p = vec2f(f32((i & 1u) << 2u) - 1.0, f32((i & 2u) << 1u) - 1.0);
+  var o: V; o.pos = vec4f(p, 0.0, 1.0); o.uv = vec2f(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5); return o;
+}`;
+
+async function gpuDevice() {
+  if (!navigator.gpu) throw new Error('no navigator.gpu');
+  const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+  if (!adapter) throw new Error('no adapter');
+  return adapter.requestDevice();
+}
+
+function configureExtended(ctx, device) {
+  ctx.configure({ device, format: 'rgba16float', alphaMode: 'opaque', toneMapping: { mode: 'extended' }, colorSpace: 'srgb' });
+  const cfg = ctx.getConfiguration?.();
+  return cfg?.toneMapping?.mode ?? '(getConfiguration has no toneMapping)';
+}
+
+// A. WebGPU direct.
+try {
+  const device = await gpuDevice();
+  const ctx = document.getElementById('gpu').getContext('webgpu');
+  row('A. toneMapping after configure', configureExtended(ctx, device), ctx.getConfiguration?.()?.toneMapping?.mode === 'extended');
+  const mod = device.createShaderModule({ code: `${WGSL_VS}${WGSL_VALUE}
+@fragment fn fs(i: V) -> @location(0) vec4f { let v = value(i.uv); return vec4f(v, v, v, 1.0); }` });
+  const pipe = device.createRenderPipeline({ layout: 'auto', vertex: { module: mod, entryPoint: 'vs' }, fragment: { module: mod, entryPoint: 'fs', targets: [{ format: 'rgba16float' }] } });
+  const enc = device.createCommandEncoder();
+  const pass = enc.beginRenderPass({ colorAttachments: [{ view: ctx.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
+  pass.setPipeline(pipe); pass.draw(3); pass.end();
+  device.queue.submit([enc.finish()]);
+} catch (e) { row('A. WebGPU', e.message, false); }
+
+// B. WebGL2 float drawing buffer with extended tone mapping.
+try {
+  const c = document.getElementById('gl');
+  const gl = c.getContext('webgl2', { alpha: false, antialias: false, depth: false });
+  if (!gl) throw new Error('no webgl2');
+  if (gl.drawingBufferStorage) gl.drawingBufferStorage(gl.RGBA16F, c.width, c.height);
+  row('B. drawingBufferFormat', gl.drawingBufferFormat === gl.RGBA16F ? 'RGBA16F' : `0x${(gl.drawingBufferFormat ?? 0).toString(16)}`, gl.drawingBufferFormat === gl.RGBA16F);
+  if (gl.drawingBufferToneMapping) gl.drawingBufferToneMapping({ mode: 'extended' });
+  else if (c.configureHighDynamicRange) c.configureHighDynamicRange({ mode: 'extended' });
+  row('B. extended tone mapping call', gl.drawingBufferToneMapping ? 'drawingBufferToneMapping' : c.configureHighDynamicRange ? 'configureHighDynamicRange' : 'none', !!(gl.drawingBufferToneMapping || c.configureHighDynamicRange));
+  const vs = gl.createShader(gl.VERTEX_SHADER);
+  gl.shaderSource(vs, `#version 300 es
+out vec2 uv; void main() { vec2 p = vec2(float((gl_VertexID & 1) << 2) - 1.0, float((gl_VertexID & 2) << 1) - 1.0); gl_Position = vec4(p, 0, 1); uv = vec2(p.x * .5 + .5, .5 - p.y * .5); }`);
+  gl.compileShader(vs);
+  const fs = gl.createShader(gl.FRAGMENT_SHADER);
+  gl.shaderSource(fs, `#version 300 es
+precision highp float; in vec2 uv; out vec4 o; ${GLSL_VALUE}
+void main() { float v = value(uv); o = vec4(v, v, v, 1.0); }`);
+  gl.compileShader(fs);
+  const p = gl.createProgram(); gl.attachShader(p, vs); gl.attachShader(p, fs); gl.linkProgram(p);
+  gl.useProgram(p); gl.bindVertexArray(gl.createVertexArray()); gl.drawArrays(gl.TRIANGLES, 0, 3);
+} catch (e) { row('B. WebGL2', e.message, false); }
+
+// C. WebGL renders SDR (value / 8), WebGPU copies it and multiplies back by 8 into an extended canvas.
+try {
+  const device = await gpuDevice();
+  const src = document.createElement('canvas');
+  src.width = 768; src.height = 192;
+  const gl = src.getContext('webgl2', { alpha: false, antialias: false, depth: false });
+  let fmt = 'RGBA8';
+  if (gl.drawingBufferStorage) { gl.drawingBufferStorage(gl.RGBA16F, src.width, src.height); if (gl.drawingBufferFormat === gl.RGBA16F) fmt = 'RGBA16F'; }
+  row('C. WebGL source buffer', fmt);
+  const vs = gl.createShader(gl.VERTEX_SHADER);
+  gl.shaderSource(vs, `#version 300 es
+out vec2 uv; void main() { vec2 p = vec2(float((gl_VertexID & 1) << 2) - 1.0, float((gl_VertexID & 2) << 1) - 1.0); gl_Position = vec4(p, 0, 1); uv = vec2(p.x * .5 + .5, .5 - p.y * .5); }`);
+  gl.compileShader(vs);
+  const fs = gl.createShader(gl.FRAGMENT_SHADER);
+  gl.shaderSource(fs, `#version 300 es
+precision highp float; in vec2 uv; out vec4 o; ${GLSL_VALUE}
+void main() { float v = value(uv) / 8.0; o = vec4(v, v, v, 1.0); }`);
+  gl.compileShader(fs);
+  const p = gl.createProgram(); gl.attachShader(p, vs); gl.attachShader(p, fs); gl.linkProgram(p);
+  gl.useProgram(p); gl.bindVertexArray(gl.createVertexArray()); gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  const tex = device.createTexture({ size: [768, 192], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
+  device.queue.copyExternalImageToTexture({ source: src }, { texture: tex }, [768, 192]);
+  const ctx = document.getElementById('bridge').getContext('webgpu');
+  row('C. toneMapping after configure', configureExtended(ctx, device));
+  const mod = device.createShaderModule({ code: `${WGSL_VS}
+@group(0) @binding(0) var t: texture_2d<f32>;
+@fragment fn fs(i: V) -> @location(0) vec4f { let c = textureLoad(t, vec2i(i.pos.xy), 0).rgb; return vec4f(c * 8.0, 1.0); }` });
+  const pipe = device.createRenderPipeline({ layout: 'auto', vertex: { module: mod, entryPoint: 'vs' }, fragment: { module: mod, entryPoint: 'fs', targets: [{ format: 'rgba16float' }] } });
+  const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: tex.createView() }] });
+  const enc = device.createCommandEncoder();
+  const pass = enc.beginRenderPass({ colorAttachments: [{ view: ctx.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
+  pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.draw(3); pass.end();
+  device.queue.submit([enc.finish()]);
+  const t0 = performance.now();
+  for (let i = 0; i < 30; i++) device.queue.copyExternalImageToTexture({ source: src }, { texture: tex }, [768, 192]);
+  await device.queue.onSubmittedWorkDone();
+  row('C. copy cost (768x192, avg of 30)', `${((performance.now() - t0) / 30).toFixed(3)} ms`);
+} catch (e) { row('C. bridge', e.message, false); }
+</script>
+</body>
+</html>

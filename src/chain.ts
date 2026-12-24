@@ -13,7 +13,7 @@ import darkenHQ from './shaders/Anime4K_Darken_HQ.glsl';
 import thinHQ from './shaders/Anime4K_Thin_HQ.glsl';
 import { HookPass, evalRpn, parseHookPasses, passSaves } from './mpv-hooks';
 import type { Preset, Settings } from './settings';
-import type { ColorValues } from './color';
+import type { ColorValues, HdrValues } from './color';
 
 export interface RenderStats {
   gpuMs: number | null; // GPU time of the last completed frame; null if timer queries are unsupported
@@ -27,6 +27,7 @@ export interface RenderStats {
   outputHeight: number;
   timerSupported: boolean;
   reach: number | null; // source pixels a change spreads over in the output; null = every frame is drawn in full
+  hdr: boolean; // drawn through the HDR presenter (hdr.ts): highlights past SDR white
 }
 
 export interface Anime4kRenderer {
@@ -40,6 +41,8 @@ export interface Anime4kRenderer {
   setColor(v: ColorValues | null): void;
   /** The size the picture is shown at, in device pixels: with anti-aliasing on, the renderer shrinks to it itself. */
   setDisplaySize(w: number, h: number): void;
+  /** HDR expansion for the next frames (a renderer built with the hdr option); null: none. */
+  setHdr(h: HdrValues | null): void;
 }
 
 /** Thrown by render() when the decoded frame size no longer matches the textures; rebuild, don't fail. */

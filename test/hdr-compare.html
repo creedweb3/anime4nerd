@@ -1,0 +1,200 @@
+<!doctype html>
+<!--
+  Before/after pictures and numbers for the tone sliders and HDR output, drawn by the real shaders
+  (src/gpu.ts, src/hdr.ts) and read back from the GPU. HDR is read back as floats, so the values past
+  SDR white are the ones an HDR screen would get. Driven by test/hdr-compare.mjs, which saves the
+  sheets; window.compare(opts) returns { sheets: {name: dataURL}, stats, hdrPq: base64 rgb48 }.
+  Needs test/gpu-color.js (see test/color-render.html for the esbuild line).
+-->
+<html lang="en">
+<head><meta charset="utf-8" /><title>hdr compare</title></head>
+<body style="background:#111;color:#ddd;font:12px monospace">
+<script type="module">
+import { createAnime4kRenderer } from './gpu-color.js';
+
+const SETTINGS = { mode: 'auto', preset: 'A', darkenLines: false, thinLines: false, upscale: '2x' };
+const NEUTRAL = { hue: 0, brightness: 1, contrast: 1, saturation: 1, gamma: 1, blacks: 0, shadows: 0, highlights: 0, whites: 0, vibrance: 1, temperature: 0, tint: 0, deband: 0, grain: 0 };
+const lin = (x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+const enc = (x) => (x <= 0.0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - 0.055);
+const f16 = (u) => {
+  const s = u >> 15, e = (u >> 10) & 31, m = u & 1023;
+  const v = e === 0 ? m / 1024 * 2 ** -14 : e === 31 ? Infinity : (1 + m / 1024) * 2 ** (e - 15);
+  return s ? -v : v;
+};
+const luma = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+async function sdrRender(bitmap, color) {
+  const canvas = document.createElement('canvas');
+  const r = await createAnime4kRenderer(bitmap, canvas, SETTINGS, (m) => { throw new Error(m); }, 1, { colorOnly: true });
+  r.setColor(color);
+  r.render(bitmap);
+  const W = bitmap.width, H = bitmap.height, gl = canvas.getContext('webgl2');
+  const raw = new Uint8Array(W * H * 4), out = new Uint8ClampedArray(W * H * 4);
+  gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, raw);
+  for (let y = 0; y < H; y++) out.set(raw.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);
+  r.destroy();
+  return new ImageData(out, W, H);
+}
+
+// The HDR canvas read back as floats (extended sRGB: 1.0 = SDR white), right after the draw.
+async function hdrRender(bitmap, color, hdr) {
+  const canvas = document.createElement('canvas');
+  const r = await createAnime4kRenderer(bitmap, canvas, SETTINGS, (m) => { throw new Error(m); }, 1, { colorOnly: true, hdr: true });
+  if (!r.stats().hdr) throw new Error('this browser cannot draw extended range (presenter not built)');
+  r.setColor(color);
+  r.setHdr(hdr);
+  r.render(bitmap);
+  const ctx = canvas.getContext('webgpu'), device = ctx.getConfiguration().device, tex = ctx.getCurrentTexture();
+  const W = canvas.width, H = canvas.height, bpr = Math.ceil(W * 8 / 256) * 256;
+  const buf = device.createBuffer({ size: bpr * H, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+  const ce = device.createCommandEncoder();
+  ce.copyTextureToBuffer({ texture: tex }, { buffer: buf, bytesPerRow: bpr }, [W, H]);
+  device.queue.submit([ce.finish()]);
+  await buf.mapAsync(GPUMapMode.READ);
+  const raw = new Uint16Array(buf.getMappedRange().slice(0));
+  buf.unmap();
+  r.destroy();
+  const out = new Float32Array(W * H * 3);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const s = y * bpr / 2 + x * 4, d = (y * W + x) * 3;
+    out[d] = f16(raw[s]); out[d + 1] = f16(raw[s + 1]); out[d + 2] = f16(raw[s + 2]);
+  }
+  return out; // encoded values; decode with lin() for light
+}
+
+function tile(ctx, img, x, y, w, h, label) {
+  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+  c.getContext('2d').putImageData(img, 0, 0);
+  ctx.drawImage(c, x, y, w, h);
+  if (label) {
+    ctx.font = '600 15px sans-serif';
+    const tw = ctx.measureText(label).width;
+    ctx.fillStyle = 'rgba(0,0,0,0.72)'; ctx.fillRect(x + 8, y + 8, tw + 16, 26);
+    ctx.fillStyle = '#fff'; ctx.fillText(label, x + 16, y + 26);
+  }
+}
+const sheet = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#111'; g.fillRect(0, 0, w, h); return [c, g]; };
+
+// Boost colour scale: 1x (unchanged) -> transparent over a dim grey picture, up to the peak -> near white.
+const STOPS = [[0, [40, 90, 200]], [0.35, [120, 60, 200]], [0.6, [235, 90, 60]], [0.85, [255, 190, 40]], [1, [255, 255, 220]]];
+function ramp(t) {
+  for (let i = 1; i < STOPS.length; i++) if (t <= STOPS[i][0]) {
+    const [a, ca] = STOPS[i - 1], [b, cb] = STOPS[i], k = (t - a) / (b - a);
+    return ca.map((v, j) => v + (cb[j] - v) * k);
+  }
+  return STOPS[STOPS.length - 1][1];
+}
+
+window.compare = async ({ src, tone, toneSet, hdr, points, white }) => {
+  const img = new Image(); img.src = src; await img.decode();
+  const bitmap = await createImageBitmap(img);
+  const W = bitmap.width, H = bitmap.height, N = W * H;
+  const c0 = document.createElement('canvas'); c0.width = W; c0.height = H;
+  const g0 = c0.getContext('2d'); g0.drawImage(bitmap, 0, 0);
+  const before = g0.getImageData(0, 0, W, H);
+  const stats = { size: `${W}x${H}`, hdr, tone };
+  const sheets = {};
+
+  // 1. Each tone slider at -60 and +60 on the frame.
+  {
+    const tw = W / 2, th = H / 2, lw = 110, [c, g] = sheet(lw + 3 * tw + 8, 40 + 4 * (th + 4));
+    g.fillStyle = '#ddd'; g.font = '600 16px sans-serif';
+    ['-60', 'original', '+60'].forEach((t, i) => g.fillText(t, lw + i * (tw + 4) + tw / 2 - g.measureText(t).width / 2, 26));
+    const rows = ['blacks', 'shadows', 'highlights', 'whites'];
+    stats.sliders = {};
+    for (const [ri, k] of rows.entries()) {
+      const y = 40 + ri * (th + 4);
+      g.fillStyle = '#ddd'; g.fillText(k, 10, y + th / 2 + 6);
+      const lo = await sdrRender(bitmap, { ...NEUTRAL, [k]: -toneSet }), hi = await sdrRender(bitmap, { ...NEUTRAL, [k]: toneSet });
+      tile(g, lo, lw, y, tw, th); tile(g, before, lw + tw + 4, y, tw, th); tile(g, hi, lw + 2 * (tw + 4), y, tw, th);
+      stats.sliders[k] = Object.fromEntries(points.map((p) => {
+        const i = (p.y * W + p.x) * 4, v = (d) => Math.round(luma(d.data[i], d.data[i + 1], d.data[i + 2]));
+        return [p.name, { minus: v(lo), original: v(before), plus: v(hi) }];
+      }));
+    }
+    sheets['tone-sliders'] = c.toDataURL('image/png');
+  }
+
+  // 2. A tone setting: before | after.
+  const toned = await sdrRender(bitmap, { ...NEUTRAL, ...tone });
+  {
+    const [c, g] = sheet(2 * W + 8, H);
+    tile(g, before, 0, 0, W, H, 'before');
+    tile(g, toned, W + 8, 0, W, H, 'after: ' + Object.entries(tone).map(([k, v]) => `${k} ${v > 0 ? '+' : ''}${v}`).join(', '));
+    sheets['tone-before-after'] = c.toDataURL('image/png');
+  }
+
+  // 3. HDR: float output, numbers, and pictures an SDR screen can show.
+  const out = await hdrRender(bitmap, null, hdr);
+  const yIn = new Float32Array(N), yOut = new Float32Array(N);
+  let boosted = 0, boosted15 = 0, maxOut = 0, sumIn = 0, sumOut = 0, clipped = 0;
+  for (let p = 0; p < N; p++) {
+    const r = lin(before.data[p * 4] / 255), gg = lin(before.data[p * 4 + 1] / 255), b = lin(before.data[p * 4 + 2] / 255);
+    yIn[p] = luma(r, gg, b);
+    const R = lin(out[p * 3]), G = lin(out[p * 3 + 1]), B = lin(out[p * 3 + 2]);
+    yOut[p] = luma(R, G, B);
+    const ratio = yOut[p] / Math.max(yIn[p], 1e-4);
+    if (ratio > 1.02) boosted++;
+    if (ratio > 1.5) boosted15++;
+    if (Math.max(r, gg, b) >= 0.999) clipped++;
+    maxOut = Math.max(maxOut, R, G, B);
+    sumIn += yIn[p]; sumOut += yOut[p];
+  }
+  Object.assign(stats, {
+    boostedPct: 100 * boosted / N, boosted15Pct: 100 * boosted15 / N, clippedInSdrPct: 100 * clipped / N,
+    maxOut, avgIn: sumIn / N, avgOut: sumOut / N,
+    points: points.map((p) => {
+      const i = p.y * W + p.x, rgb = [0, 1, 2].map((k) => before.data[i * 4 + k]);
+      const o = [0, 1, 2].map((k) => lin(out[i * 3 + k]));
+      return { name: p.name, sdrRgb: rgb, sdrWhiteX: +yIn[i].toFixed(3), hdrWhiteX: +yOut[i].toFixed(3), hdrRgbX: o.map((v) => +v.toFixed(2)), gain: +(yOut[i] / Math.max(yIn[i], 1e-4)).toFixed(2), nits: [Math.round(yIn[i] * white), Math.round(yOut[i] * white)] };
+    }),
+  });
+  // Pictures: (a) both darkened by the peak, so HDR's extra range fits an SDR screen; (b) a boost map.
+  const dimB = new ImageData(W, H), dimH = new ImageData(W, H), map = new ImageData(W, H);
+  for (let p = 0; p < N; p++) {
+    for (let k = 0; k < 3; k++) {
+      dimB.data[p * 4 + k] = 255 * enc(lin(before.data[p * 4 + k] / 255) / hdr.hdrPeak);
+      dimH.data[p * 4 + k] = 255 * enc(Math.min(1, lin(out[p * 3 + k]) / hdr.hdrPeak));
+    }
+    const t = Math.max(0, Math.min(1, (yOut[p] / Math.max(yIn[p], 1e-4) - 1) / (hdr.hdrPeak - 1)));
+    const grey = 255 * 0.35 * enc(yIn[p]);
+    const col = ramp(t), a = t < 0.01 ? 0 : Math.min(1, 0.35 + t);
+    for (let k = 0; k < 3; k++) map.data[p * 4 + k] = grey * (1 - a) + col[k] * a;
+    dimB.data[p * 4 + 3] = dimH.data[p * 4 + 3] = map.data[p * 4 + 3] = 255;
+  }
+  {
+    const [c, g] = sheet(2 * W + 8, 2 * H + 8 + 34);
+    tile(g, before, 0, 0, W, H, 'before (SDR, as it looks today)');
+    tile(g, map, W + 8, 0, W, H, `where HDR adds light (peak ${hdr.hdrPeak}x, reach ${Math.round(hdr.hdrReach * 100)}%)`);
+    tile(g, dimB, 0, H + 8, W, H, `SDR, shown ${hdr.hdrPeak}x darker`);
+    tile(g, dimH, W + 8, H + 8, W, H, `HDR, shown ${hdr.hdrPeak}x darker (highlights keep their light)`);
+    // colour scale for the map
+    const ly = 2 * H + 16, lx = W + 8, lw = W - 200;
+    for (let x = 0; x < lw; x++) { g.fillStyle = `rgb(${ramp(x / lw).map(Math.round).join(',')})`; g.fillRect(lx + 100 + x, ly + 4, 1, 14); }
+    g.fillStyle = '#ddd'; g.font = '13px sans-serif';
+    g.fillText('1.0x', lx + 60, ly + 16); g.fillText(`${hdr.hdrPeak}x brighter`, lx + 106 + lw, ly + 16);
+    g.fillText('bottom row: both darkened the same amount, the way a camera would see an HDR screen next to an SDR one', 0, ly + 16);
+    sheets['hdr'] = c.toDataURL('image/png');
+  }
+
+  // 4. A real HDR picture (BT.2020 PQ, rgb48): left SDR as today, right with HDR output, SDR white at `white` nits.
+  const PW = 2 * W + 8, pq = new Uint16Array(PW * H * 3);
+  const M = [[0.6274, 0.3293, 0.0433], [0.0691, 0.9195, 0.0114], [0.0164, 0.0880, 0.8956]];
+  const PQ = (L) => { const y = Math.max(0, L) / 10000, m1 = 0.1593017578125, m2 = 78.84375, c1 = 0.8359375, c2 = 18.8515625, c3 = 18.6875, p = y ** m1; return ((c1 + c2 * p) / (1 + c3 * p)) ** m2; };
+  const put = (x, y, rgb) => {
+    const o = (y * PW + x) * 3;
+    for (let k = 0; k < 3; k++) pq[o + k] = Math.round(65535 * PQ(white * (M[k][0] * rgb[0] + M[k][1] * rgb[1] + M[k][2] * rgb[2])));
+  };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const p = y * W + x;
+    put(x, y, [0, 1, 2].map((k) => lin(before.data[p * 4 + k] / 255)));
+    put(x + W + 8, y, [0, 1, 2].map((k) => lin(out[p * 3 + k])));
+  }
+  const bytes = new Uint8Array(pq.buffer); let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return { sheets, stats, hdrPq: { w: PW, h: H, b64: btoa(bin) } };
+};
+window.ready = true;
+</script>
+</body>
+</html>

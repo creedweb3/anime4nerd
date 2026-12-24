@@ -9,7 +9,8 @@ import {
   loadSettings, loadSources, onLoadCapLifted, onSettingsChanged, onSourcesChanged, requestedScale, sourceKey,
 } from './settings';
 import type { Anime4kRenderer } from './gpu';
-import { type ColorState, type ColorValues, DEFAULT_COLOR, appliedColor, loadColor, onColorChanged } from './color';
+import { type ColorState, type ColorValues, type HdrValues, DEFAULT_COLOR, appliedColor, appliedHdr, loadColor, onColorChanged } from './color';
+import { hdrDisplay } from './hdr-support';
 import { EMPTY_META, type MediaMeta, type PageLabel, collectPageMeta, mediaSessionMeta } from './media-meta';
 import { uploadSize } from './video-size';
 import { FullscreenMenu } from './fullscreen-menu';
@@ -300,19 +301,26 @@ class VideoUpscaler {
   // What the current renderer was built for: colors alone (no upscaling), and with a deband pass.
   private builtColorOnly = false;
   private builtDeband = false;
+  private builtHdr = false;
 
   /** The colors to apply now, or null: off, all neutral, or manga mode (videos left alone). */
   private colors(): ColorValues | null {
     return this.mangaOnly() ? null : appliedColor(this.color);
   }
 
-  /** Not upscaled, but "also use colors when not upscaled" is on: draw the colors alone. */
-  private colorOnly(): boolean {
-    return !this.enabled && this.color.always && this.colors() !== null;
+  /** The HDR expansion to apply now, or null: off, manga mode, or a display that cannot show it. */
+  private hdr(): HdrValues | null {
+    return this.mangaOnly() || !hdrDisplay() ? null : appliedHdr(this.color);
   }
 
+  /** Not upscaled, but "also use colors when not upscaled" is on: draw the colors (or HDR) alone. */
+  private colorOnly(): boolean {
+    return !this.enabled && this.color.always && (this.colors() !== null || this.hdr() !== null);
+  }
+
+  /** A deband pass: the color tab's deband, or HDR expanding the picture (gpu.ts HDR_DEBAND). */
   private wantsDeband(): boolean {
-    return (this.colors()?.deband ?? 0) > 0;
+    return (this.colors()?.deband ?? 0) > 0 || this.hdr() !== null;
   }
 
   /**
@@ -333,7 +341,8 @@ class VideoUpscaler {
    * changes nothing), so dragging deband through 0 does not rebuild the renderer each time.
    */
   private rendererFits(): boolean {
-    return this.builtColorOnly === this.colorOnly() && (this.builtDeband || !this.wantsDeband());
+    return this.builtColorOnly === this.colorOnly() && (this.builtDeband || !this.wantsDeband())
+      && this.builtHdr === (this.hdr() !== null);
   }
 
   /** Not drawing: keep the renderer compiled for a while (switching back is instant), then drop it. */
@@ -347,6 +356,7 @@ class VideoUpscaler {
     // Only a renderer in use is rebuilt; an idle one (colors back at neutral, say) is kept warm.
     if (this.renderer && this.active && !this.rendererFits()) this.teardown();
     this.renderer?.setColor(this.colors());
+    this.renderer?.setHdr(this.hdr());
     this.sync(); // draws the change at once, also on a paused video
   }
 
@@ -466,6 +476,7 @@ class VideoUpscaler {
     this.height = v.videoHeight;
     this.builtColorOnly = this.colorOnly();
     this.builtDeband = this.wantsDeband();
+    this.builtHdr = this.hdr() !== null;
     this.scale = this.builtColorOnly ? 1 : this.wantedScale();
     const gen = this.generation;
 
@@ -486,9 +497,10 @@ class VideoUpscaler {
       if (gen !== this.generation) return;
       const r = await createAnime4kRenderer(v, canvas, this.settings, (msg) => {
         if (gen === this.generation) this.fail(msg);
-      }, this.scale, { colorOnly: this.builtColorOnly, deband: this.builtDeband });
+      }, this.scale, { colorOnly: this.builtColorOnly, deband: this.builtDeband, hdr: this.builtHdr });
       if (gen !== this.generation) { r.destroy(); return; }
       r.setColor(this.colors());
+      r.setHdr(this.hdr());
       this.renderer = r;
       this.builtAt = performance.now();
       // The first renderer for a video starts on a cold GPU and a page that may still be loading.
@@ -1595,6 +1607,11 @@ if (!window.__a4kLoaded) {
     applyRendererCap();
     menu.refresh();
     notify();
+  });
+  // The window moved to (or from) an HDR display, or Windows HDR was switched: rebuild for it.
+  matchMedia('(dynamic-range: high)').addEventListener('change', () => {
+    if (stopped) return;
+    for (const u of upscalers.values()) u.setColor(colorState);
   });
   onLoadCapLifted(() => { if (stopped) return; for (const u of upscalers.values()) u.liftLoadCap(); applyRendererCap(); notify(); });
   onSettingsChanged((s) => { if (stopped) return; settings = s; for (const u of upscalers.values()) u.configure(s); manga?.refresh(); syncMenu(); notify(); checkSuggestion(); });

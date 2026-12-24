@@ -29,7 +29,9 @@ function reference(r, g, b, c) {
   r += warm + 0.5 * mag; g -= mag; b += -warm + 0.5 * mag;
   const y = Math.min(1, Math.max(0, 0.2126 * r + 0.7152 * g + 0.0722 * b));
   const u = (b - y) / 1.8556, v = (r - y) / 1.5748;
-  const Y = Math.pow(Math.min(1, Math.max(0, c.contrast * (y - 0.5) + 0.5 + (c.brightness - 1))), 1 / c.gamma);
+  const iy = 1 - y, tb = c.blacks / 100, ts = c.shadows / 100, th = c.highlights / 100, tw = c.whites / 100;
+  const toned = y + 0.15 * (tb * iy ** 3 + tw * y ** 3) + 0.945 * (ts * y * iy * iy + th * y * y * iy);
+  const Y = Math.pow(Math.min(1, Math.max(0, c.contrast * (toned - 0.5) + 0.5 + (c.brightness - 1))), 1 / c.gamma);
   const s = c.saturation * (1 + (c.vibrance - 1) * Math.max(0, 1 - Math.hypot(u, v) * 4));
   const hh = c.hue * Math.PI / 180, cs = Math.cos(hh), sn = Math.sin(hh);
   const U = s * (u * cs + v * sn), V = s * (v * cs - u * sn);
@@ -37,11 +39,15 @@ function reference(r, g, b, c) {
   return [cl(Y + 1.5748 * V), cl(Y - 0.1873 * U - 0.4681 * V), cl(Y + 1.8556 * U)];
 }
 
+const NEUTRAL = { hue: 0, brightness: 1, contrast: 1, saturation: 1, gamma: 1, blacks: 0, shadows: 0, highlights: 0, whites: 0, vibrance: 1, temperature: 0, tint: 0, deband: 0, grain: 0 };
+const full = (c) => ({ ...NEUTRAL, ...c });
 const CASES = {
   neutral: null,
-  sunlit: { hue: 0, brightness: 0.97, contrast: 0.92, saturation: 1.03, gamma: 1.04, vibrance: 1.25, temperature: 14, tint: 0, deband: 0, grain: 0 },
-  moody: { hue: 0, brightness: 0.98, contrast: 0.92, saturation: 0.74, gamma: 1.1, vibrance: 1.07, temperature: -12, tint: 11, deband: 0, grain: 0 },
-  extreme: { hue: 120, brightness: 1.3, contrast: 1.6, saturation: 2.5, gamma: 0.5, vibrance: 1.8, temperature: -80, tint: 60, deband: 0, grain: 0 },
+  sunlit: full({ brightness: 0.97, contrast: 0.92, saturation: 1.03, gamma: 1.04, vibrance: 1.25, temperature: 14 }),
+  moody: full({ brightness: 0.98, contrast: 0.92, saturation: 0.74, gamma: 1.1, vibrance: 1.07, temperature: -12, tint: 11 }),
+  extreme: full({ hue: 120, brightness: 1.3, contrast: 1.6, saturation: 2.5, gamma: 0.5, vibrance: 1.8, temperature: -80, tint: 60 }),
+  tone: full({ blacks: -20, shadows: 35, highlights: -40, whites: 15 }),
+  'tone extremes': full({ blacks: 100, shadows: -100, highlights: 100, whites: -100, contrast: 1.2 }),
 };
 const lines = [];
 let worst = 0;
@@ -76,7 +82,7 @@ const bandBitmap = await createImageBitmap(new ImageData(bands, BW, BH));
 async function drawBands(strength) {
   const canvas = document.createElement('canvas');
   const r = await createAnime4kRenderer(bandBitmap, canvas, { mode: 'auto', preset: 'A', darkenLines: false, thinLines: false, upscale: '2x' }, (m) => { throw new Error(m); }, 1, { colorOnly: true, deband: true });
-  r.setColor({ hue: 0, brightness: 1, contrast: 1, saturation: 1, gamma: 1, vibrance: 1, temperature: 0, tint: 0, deband: strength, grain: 0 });
+  r.setColor(full({ deband: strength }));
   r.render(bandBitmap);
   const gl = canvas.getContext('webgl2');
   const out = new Uint8Array(BW * BH * 4);

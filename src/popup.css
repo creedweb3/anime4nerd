@@ -654,28 +654,33 @@ body:has(#mode[aria-expanded="true"]) .bar > :not(#modeChip) { pointer-events: n
 .drm-banner svg { flex: none; margin-top: 1px; }
 .drm-banner b { font-weight: 600; }
 .drm-banner small { display: block; font-size: 10px; color: rgba(var(--r), 0.75); }
-body.drm .c-tabs, body.drm .tab-upscale, body.drm .tab-color { opacity: 0.4; transition: opacity 0.15s; }
-body.drm .c-tabs:hover, body.drm .tab-upscale:hover, body.drm .tab-color:hover { opacity: 0.85; }
+body.drm .c-tabs, body.drm .tab-upscale, body.drm .tab-color, body.drm .tab-hdr { opacity: 0.4; transition: opacity 0.15s; }
+body.drm .c-tabs:hover, body.drm .tab-upscale:hover, body.drm .tab-color:hover, body.drm .tab-hdr:hover { opacity: 0.85; }
 
-/* folder tabs under the video card: upscale · color (popup-color.ts) ------------- */
-.c-tabs { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: -1px; position: relative; z-index: 1; }
+/* folder tabs under the video card: upscale · color · hdr · screen (popup-color.ts); hidden ones take no column */
+.c-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-bottom: -1px; position: relative; z-index: 1; }
 .c-tab { border: 1px solid transparent; border-bottom-color: var(--line); background: transparent; color: var(--faint); font: inherit; font-size: 11px; padding: 4px 0; cursor: pointer; transition: border-color 0.12s, color 0.12s; }
 .c-tab[aria-selected="true"] { background: var(--panel); border-color: var(--line); border-bottom-color: var(--panel); color: var(--on); font-weight: 600; }
 .c-tab:hover:not([aria-selected="true"]) { color: var(--fg); }
 .c-tab .dot { color: var(--ok); margin-left: 5px; font-size: 9px; vertical-align: 1px; }
 .c-tab .dot.off { color: rgba(var(--r), 0.9); }
-/* The performance verdict rides on the upscale tab as a dot in its colour; its words are the tooltip. */
+/* The performance verdict rides on the upscale tab as a dot in its colour (its words: aria-label). */
 .t-verdict { margin-left: 6px; font-weight: 400; font-size: 9px; vertical-align: 1px; }
 .t-verdict.ok { color: var(--ok); } .t-verdict.warn { color: var(--warn); } .t-verdict.bad { color: var(--bad); } .t-verdict.dim { color: var(--dim); }
 .t-verdict.off { color: rgba(var(--r), 0.9); }
 body[data-tab="upscale"] .tab-color, body[data-tab="color"] .tab-upscale { display: none; }
-body.no-tabs #c-tabs, body.no-tabs .tab-color { display: none; }
-/* The screen tab (popup-screen.ts): a third folder tab, only while the screen and the video differ in shape. */
-.c-tabs.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.c-tab .dot.warn { color: var(--warn); }
+body.no-tabs #c-tabs, body.no-tabs .tab-color, body.no-tabs .tab-hdr { display: none; }
+.c-tab .dot.warn, .c-tab .dot.hdr-warn { color: var(--warn); }
+/* The hdr tab: HDR output, outside the profiles. */
+.tab-hdr { display: none; }
+body[data-tab="hdr"] .tab-hdr { display: block; }
+body[data-tab="hdr"] .tab-upscale, body[data-tab="hdr"] .tab-color { display: none; }
+body.no-tabs[data-tab="hdr"] .tab-hdr { display: none; } /* no tabs: the upscale side alone, as on the color tab */
+.tab-hdr .panel-head { align-items: baseline; gap: 8px; }
+/* The screen tab (popup-screen.ts): a last folder tab, only while the screen and the video differ in shape. */
 .tab-screen { display: none; }
 body[data-tab="screen"] .tab-screen { display: block; }
-body[data-tab="screen"] .tab-upscale, body[data-tab="screen"] .tab-color { display: none; }
+body[data-tab="screen"] .tab-upscale, body[data-tab="screen"] .tab-color, body[data-tab="screen"] .tab-hdr { display: none; }
 .tab-screen .panel-head { align-items: baseline; }
 .fit-why { text-transform: none; letter-spacing: 0; font-size: 10px; color: var(--dim); }
 .fit-why:not(:empty)::before { content: "● "; color: var(--warn); }
@@ -690,12 +695,14 @@ body[data-tab="screen"] .tab-upscale, body[data-tab="screen"] .tab-color { displ
 .shape.stretch i { inset: 0; }
 .fit-tile[aria-checked="true"] .shape { border-color: var(--on); }
 .fit-foot { margin: 8px 0 0; color: var(--faint); font-size: 10px; }
-body.no-tabs[data-tab="color"] .tab-upscale { display: block; }
+body.no-tabs[data-tab="color"] .tab-upscale, body.no-tabs[data-tab="hdr"] .tab-upscale { display: block; }
 .tab-upscale #perf > .panel-head { display: none; }
 
 /* color sliders: name · track · ↺ · number ------------------------------------------ */
-.cs-list { display: grid; gap: 2px; }
-.cs { display: grid; grid-template-columns: 11ch 1fr max-content; align-items: center; gap: 8px; height: 22px; }
+.cs-list { display: grid; gap: 1px; }
+.cs { display: grid; grid-template-columns: 11ch 1fr max-content; align-items: center; gap: 8px; height: 17px; }
+/* The color tab's sliders in groups (light · tone · color · clean-up), a small gap between them. */
+.cs-list > .cs-sep { height: 5px; }
 /*
  * The end of a row: a 13px column for ↺ and a 4ch column for the number, so every ↺ lines up and
  * every number lines up on its right edge. 6px on each side of ↺ (the row gap less 2px on the left).
@@ -712,12 +719,12 @@ body.no-tabs[data-tab="color"] .tab-upscale { display: block; }
   text-decoration: underline dotted var(--faint); text-underline-offset: 3px; }
 .cs-val:hover { color: var(--on); text-decoration-style: solid; text-decoration-color: var(--on); }
 .cs.changed .cs-val { color: var(--on); font-weight: 600; }
-.cs-track { position: relative; height: 22px; cursor: pointer; touch-action: none; }
+.cs-track { position: relative; height: 17px; cursor: pointer; touch-action: none; }
 .cs-track::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--line2); }
-.cs-zero { position: absolute; left: var(--z); top: 6px; height: 10px; border-left: 1px solid var(--faint); }
+.cs-zero { position: absolute; left: var(--z); top: 3.5px; height: 10px; border-left: 1px solid var(--faint); }
 .cs-fill { position: absolute; left: var(--a); width: var(--w); top: calc(50% - 1px); height: 3px; background: var(--on); }
-/* The thumb stays inside the track at both ends (it would stick out 4px and crowd the ↺). */
-.cs-thumb { position: absolute; left: clamp(0px, calc(var(--p) - 4px), calc(100% - 8px)); top: 4px; width: 8px; height: 14px; background: var(--bg); border: 1px solid var(--dim); }
+/* The thumb stays inside the track at both ends (it would stick out 3px and crowd the ↺). */
+.cs-thumb { position: absolute; left: clamp(0px, calc(var(--p) - 3px), calc(100% - 6px)); top: 2.5px; width: 6px; height: 12px; background: var(--bg); border: 1px solid var(--dim); }
 .cs.changed .cs-thumb { background: var(--on); border-color: var(--on); }
 .cs-track:hover .cs-thumb { border-color: var(--on); }
 .cs-track:focus-visible { outline: none; }
@@ -731,6 +738,21 @@ body.no-tabs[data-tab="color"] .tab-upscale { display: block; }
 .cs-unit { color: var(--on); font-size: 11px; font-weight: 600; }
 .cs-input { padding: 0; border: 0; border-bottom: 1px solid var(--dim); background: transparent; color: var(--on); caret-color: var(--on); font: inherit; font-size: 11px; font-weight: 600; line-height: 16px; text-align: right; outline: none; font-variant-numeric: tabular-nums; }
 .cs-input::selection { background: var(--line2); color: var(--on); }
+
+/* HDR output: the hdr tab, outside the profiles (color.ts) */
+/* Under the heading, on a line of its own: how HDR stands; red while the screen or browser cannot show it. */
+.hdr-note { margin: -2px 0 6px; color: var(--dim); font-size: 10px; }
+.hdr-note.bad { color: rgba(var(--r), 0.9); }
+.hdr-na #hdr-list { opacity: 0.5; } /* still settable: the screen may switch to HDR later */
+/* hdr gamma: three choices on a row lined up with the sliders above (color.ts HDR_GAMMAS). */
+.hdr-gamma { display: grid; grid-template-columns: 11ch 1fr; align-items: center; gap: 8px; margin-top: 3px; }
+.hdr-gamma-opts { display: flex; gap: 4px; }
+.hdr-gamma-opts .mp-btn { font-size: 10px; padding: 1px 8px; }
+.hdr-gamma-opts .mp-btn[aria-checked="true"] { background: var(--on); border-color: var(--on); color: #000; font-weight: 600; }
+.hdr-na .hdr-gamma { opacity: 0.5; }
+.hdr-cal { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; color: var(--dim); font-size: 10px; }
+.hdr-cal .mp-btn { font-size: 10px; padding: 2px 8px; }
+.hdr-na .hdr-cal { opacity: 0.5; }
 
 /* "also use colors when not upscaled": a grey card, a screen icon crossed out while off, a state line */
 .ap-card { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding: 7px 10px; cursor: pointer;

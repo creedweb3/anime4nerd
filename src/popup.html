@@ -100,10 +100,11 @@
     <span>DRM protected by <b id="drm-host"></b><small>playing normally, not upscaled</small></span>
   </div>
 
-  <!-- Folder tabs: upscale (performance + preset), color, and screen (only while the screen and the video differ in shape, popup-screen.ts). popup-color.ts switches them. -->
+  <!-- Folder tabs: upscale (performance + preset), color, hdr (HDR output; not in the Firefox build), and screen (only while the screen and the video differ in shape, popup-screen.ts). popup-color.ts switches them. -->
   <div class="c-tabs" id="c-tabs" role="tablist">
     <button type="button" class="c-tab" role="tab" data-t="upscale" aria-selected="true">upscale<span class="t-verdict" id="t-verdict"></span></button>
     <button type="button" class="c-tab" role="tab" data-t="color" aria-selected="false">color<span class="dot" id="c-dot" hidden>●</span></button>
+    <button type="button" class="c-tab" role="tab" data-t="hdr" aria-selected="false">hdr<span class="dot" id="h-dot" hidden>●</span></button>
     <button type="button" class="c-tab" role="tab" data-t="screen" aria-selected="false" hidden>screen<span class="dot warn" aria-hidden="true">●</span></button>
   </div>
   <div class="tab-upscale">
@@ -139,12 +140,20 @@
   </section>
   </div>
 
-  <!-- The color tab: profile menu and on/off switch in the head, ten sliders, "also when not upscaled". -->
+  <!-- The color tab: profile menu and on/off switch in the head, fourteen sliders in four groups (light, tone, color, clean-up), "also when not upscaled". -->
   <section class="panel tab-color" id="color">
     <div class="panel-head"><div class="pf" id="pf"></div><label class="switch c-power" data-tip="Colors on or off; your values and profile stay as they are"><input type="checkbox" id="c-power" checked aria-label="Colors on" /></label></div>
     <span class="pf-actions" id="pf-actions"></span>
     <div class="cs-list" id="cs-list"></div>
     <label class="ap-card ap-icon ap-full" id="c-always"><svg class="ap-ico" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><rect x="1.5" y="3" width="13" height="9" rx="1"/><path d="M5.5 14.5h5"/><path class="ap-x" d="M3 1.5l10 12"/></svg><span class="ap-text"><b>also use colors when not upscaled</b><small id="c-always-state">currently: upscaled videos only</small></span><span class="switch"><input type="checkbox" aria-label="Also use colors when a video is not upscaled" /></span></label>
+  </section>
+  <!-- The hdr tab: HDR output, kept outside the color profiles (color.ts). popup-color.ts fills the list. -->
+  <section class="panel tab-hdr hdr-group" id="hdr-group">
+    <div class="panel-head"><span>hdr output</span></div>
+    <p class="hdr-note" id="hdr-note"></p>
+    <div class="cs-list" id="hdr-list"></div>
+    <div class="hdr-gamma"><span class="cs-name" data-tip="How dark the shadows are with HDR on. sRGB is how Windows shows SDR in HDR mode: blacks look greyish. 2.2 matches a normal monitor. 2.4 is darker, like a TV in a dark room">hdr gamma</span><span class="hdr-gamma-opts" id="hdr-gamma" role="radiogroup" aria-label="hdr gamma"><button type="button" class="mp-btn" role="radio" data-g="0">sRGB</button><button type="button" class="mp-btn" role="radio" data-g="2.2">2.2</button><button type="button" class="mp-btn" role="radio" data-g="2.4">2.4</button></span></div>
+    <div class="hdr-cal"><span id="hdr-max"></span><button type="button" class="mp-btn" id="hdr-cal" data-tip="Opens a page that finds how bright this screen goes, so the brightest highlights ease into it instead of clipping">measure screen</button></div>
   </section>
   <!-- The screen tab: how a fullscreen video fills a screen shaped unlike it. popup-screen.ts fills the list. -->
   <section class="panel tab-screen" id="screen-fit">

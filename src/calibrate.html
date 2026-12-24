@@ -1,0 +1,37 @@
+<!doctype html>
+<!-- HDR calibration: finds how bright this screen goes (calibrate.ts). Opened from the popup's HDR group. -->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Anime4Nerd: measure HDR screen</title>
+<style>
+  :root { color-scheme: dark; --fg: #e4e4e4; --dim: #8d8d8d; --line2: #3a3a3a; --on: #fff; --warn: #e3c58a; --ok: #9fd3a8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #000; color: var(--fg); font: 14px/1.5 system-ui, sans-serif; }
+  main { width: min(560px, 92vw); display: grid; gap: 16px; }
+  h1 { margin: 0; font-size: 18px; font-weight: 600; }
+  p { margin: 0; color: var(--dim); }
+  canvas { width: 100%; aspect-ratio: 1; display: block; background: #000; }
+  .row { display: flex; align-items: center; gap: 12px; }
+  input[type=range] { flex: 1; accent-color: var(--on); }
+  #val { min-width: 12ch; text-align: right; font-variant-numeric: tabular-nums; }
+  button { border: 1px solid var(--line2); background: transparent; color: var(--fg); font: inherit; padding: 6px 14px; cursor: pointer; }
+  button:hover { border-color: var(--on); }
+  button.primary { background: var(--on); border-color: var(--on); color: #000; font-weight: 600; }
+  #msg { min-height: 1.5em; color: var(--ok); }
+  #msg.bad { color: var(--warn); }
+</style>
+</head>
+<body>
+<main>
+  <h1>How bright does this screen go?</h1>
+  <p>The square is drawn brighter than any screen can show, so it sits at this screen's maximum. The cross is drawn at the slider's value. Move the slider right until the cross just disappears into the square, then save.</p>
+  <canvas id="c" width="512" height="512"></canvas>
+  <div class="row"><input type="range" id="v" min="1.5" max="16" step="0.1" value="4" aria-label="Brightness of the cross, times SDR white" /><span id="val"></span></div>
+  <div class="row"><button type="button" class="primary" id="save">save</button><button type="button" id="clear">clear</button></div>
+  <p id="msg" role="status"></p>
+  <p>Anime4Nerd then eases the brightest highlights into this maximum instead of letting them clip flat. Method from Headroom HDR (MIT).</p>
+</main>
+<script src="calibrate.js"></script>
+</body>
+</html>

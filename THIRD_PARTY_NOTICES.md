@@ -12,6 +12,20 @@ Anime4Nerd bundles the following third-party work.
 Anime4K is the work of bloc97 and contributors. Anime4Nerd only loads these
 shaders in a browser; it does not modify them.
 
+## Headroom HDR (HDR output method)
+
+- Source: https://github.com/96dot/SDR-to-HDR-Video
+- Commit: 062ed0026778f2cf56556951089df4fd732cf25b (2026-10-22)
+- Files: `src/hdr.ts` (the analysis pyramid, scene average, highlight expansion, skin mask,
+  blown-out shaping and roll-off shaders, ported from `shader.js`) and `src/calibrate.ts` (the
+  display calibration method, from `calibrate.js`)
+- License: MIT, Copyright (c) 2026 Jones (full text in `src/LICENSE.headroom`, shipped as
+  `LICENSE.headroom`)
+- Changes: reads Anime4Nerd's rendered frame instead of the video; sharpening, debanding (the
+  WebGL chain's own is used) and the trained model left out; wide colour and colour boost on
+  one slider; the light is read with a chosen gamma (sRGB, 2.2 or 2.4); the blown-out shaping scales only the added light; a frame over 1920x1080 is
+  first reduced reading every pixel, so the first analysis pass no longer skips pixels.
+
 ## Test artwork (not shipped in the extension)
 
 - Image: "A snapshot from the 2012 demo release from the Morevna Project"

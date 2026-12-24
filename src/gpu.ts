@@ -9,7 +9,8 @@ import {
 } from './chain';
 import { decodedSize, uploadSize } from './video-size';
 import { REDRAW, createFrameReuse, differenceRadius } from './gpu-reuse';
-import type { ColorValues } from './color';
+import { NEUTRAL_HDR, type ColorValues, type HdrValues } from './color';
+import { createHdrPresenter, type HdrPresenter } from './hdr';
 
 export type { Anime4kRenderer, RenderSource, RenderStats } from './chain';
 export { SourceSizeChanged, chainCost } from './chain';
@@ -46,11 +47,21 @@ float hash12(vec2 p) {
  * The final draw to the canvas (flipped: textures are stored top row first), with the color
  * controls (color.ts). It runs in full every frame, also when frame reuse redraws nothing else,
  * so changing a color never needs a rebuild. The math is VLC's adjust filter on BT.709 YUV:
- *   Y' = (C*(Y-0.5) + 0.5 + (B-1)) ^ (1/G)
+ *   Y' = (C*(tone(Y)-0.5) + 0.5 + (B-1)) ^ (1/G)
  *   U' = S*(U cos h + V sin h),  V' = S*(V cos h - U sin h)
  * plus our own: temperature/tint shift R, G, B before it; vibrance scales U/V less on pixels that
  * are already colorful; grain adds noise to Y (and half as much to U, V) as VLC's grain does,
  * new every frame, sized in 8-bit code values (VLC's variance).
+ *
+ * tone(Y) is the blacks / shadows / highlights / whites curve, on luma only (chroma is kept, as
+ * for brightness and contrast). Each adds a bump that is zero at the ends it should not move:
+ *   blacks      b*KB*(1-Y)^3                moves black, fades out by white
+ *   shadows     s*KS*Y*(1-Y)^2*27/4         peak at Y = 1/3, black and white stay
+ *   highlights  h*KS*Y^2*(1-Y)*27/4         peak at Y = 2/3, black and white stay
+ *   whites      w*KB*Y^3                    moves white, fades out by black
+ * KS = 0.14 and KB = 0.15 keep each control's curve rising everywhere (no tone reversal): the
+ * slope of a shadows/highlights bump at its end is KS*27/4 < 1, of a blacks/whites bump 3*KB < 1.
+ * Two at opposite extremes (blacks +100 with shadows -100) can flatten the very darkest tones.
  */
 /** Downscale filter: the B, C cubic family (B = 0, C = 0.5 is Catmull-Rom; 1/3, 1/3 is Mitchell). */
 let DOWN_B = 0;
@@ -121,7 +132,14 @@ uniform bool u_down; // FRAME is downHFrag's output: finish the downscale vertic
 uniform float u_dstH; // canvas height, for u_down
 uniform float u_bri, u_con, u_sat, u_invGamma, u_vib, u_warm, u_mag, u_grainSd, u_seed;
 uniform vec2 u_hue; // cos, sin
+uniform vec4 u_tone; // blacks, shadows, highlights, whites; -1..1
+uniform bool u_dither; // dither even without colors: the HDR presenter (hdr.ts) expands this 8-bit picture
 ${HASH_GLSL}
+float tone(float y) {
+  float iy = 1.0 - y;
+  return y + 0.15 * (u_tone.x * iy * iy * iy + u_tone.w * y * y * y)
+    + 0.945 * (u_tone.y * y * iy * iy + u_tone.z * y * y * iy); // 0.14 * 27 / 4
+}
 ${cubicGlsl()}
 vec3 downV() {
   float ratio = FRAME_size.y / u_dstH;
@@ -151,7 +169,7 @@ void main() {
     float y = clamp(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
     float u = (c.b - y) / 1.8556;
     float v = (c.r - y) / 1.5748;
-    float Y = pow(clamp(u_con * (y - 0.5) + 0.5 + (u_bri - 1.0), 0.0, 1.0), u_invGamma);
+    float Y = pow(clamp(u_con * (tone(y) - 0.5) + 0.5 + (u_bri - 1.0), 0.0, 1.0), u_invGamma);
     float s = u_sat * (1.0 + u_vib * max(0.0, 1.0 - length(vec2(u, v)) * 4.0));
     float U = s * (u * u_hue.x + v * u_hue.y);
     float V = s * (v * u_hue.x - u * u_hue.y);
@@ -162,10 +180,10 @@ void main() {
       V += (hash12(p + 9.7) - 0.5) * u_grainSd;
     }
     c = vec3(Y + 1.5748 * V, Y - 0.1873 * U - 0.4681 * V, Y + 1.8556 * U);
-    // Dither to 8 bits: without it the smooth in-between shades deband makes (and the colors'
-    // own gradients) are rounded back into bands on the 8-bit canvas, as mpv also dithers.
-    c += (hash12(gl_FragCoord.xy + u_seed * 0.37) - 0.5) / 255.0;
   }
+  // Dither to 8 bits: without it the smooth in-between shades deband makes (and the colors'
+  // own gradients) are rounded back into bands on the 8-bit canvas, as mpv also dithers.
+  if (u_color || u_dither) c += (hash12(gl_FragCoord.xy + u_seed * 0.37) - 0.5) / 255.0;
   fragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }`;
 
@@ -178,6 +196,8 @@ const DEBAND_RANGE = 20;
  * averages four pixels on a ring around this one (radius grows each iteration, direction from a
  * per-pixel hash) and takes that average where it is within the threshold, i.e. in flat areas
  * where bands are; edges stay. u_threshold is mpv's deband-threshold, our "deband" value.
+ * u_floor is HDR's (HDR_DEBAND), only on the bright tones HDR expands: shadows and midtones keep
+ * their fine detail, as they keep their level.
  * The hash is per pixel, not per frame, so a still frame stays still (frame reuse relies on it).
  */
 const DEBAND_FRAG = `#version 300 es
@@ -187,10 +207,13 @@ out vec4 fragColor;
 uniform sampler2D SRC_raw;
 uniform vec2 SRC_size;
 uniform float u_threshold;
+uniform float u_floor;
 ${HASH_GLSL}
 void main() {
   vec4 c = texture(SRC_raw, v_uv);
   vec2 px = v_uv * SRC_size;
+  // Where hdr.ts expansionGain starts to brighten (encoded luma 0.45 is about 17% light).
+  float th = max(u_threshold, u_floor * smoothstep(0.45, 0.7, dot(c.rgb, vec3(0.2126, 0.7152, 0.0722))));
   for (int i = 1; i <= ${DEBAND_ITERATIONS}; i++) {
     float fi = float(i);
     float dist = hash12(px + fi * 7.13) * ${DEBAND_RANGE}.0 * fi;
@@ -198,7 +221,7 @@ void main() {
     vec2 o = dist * vec2(cos(dir), sin(dir)) / SRC_size;
     vec4 avg = 0.25 * (texture(SRC_raw, v_uv + o) + texture(SRC_raw, v_uv - o)
       + texture(SRC_raw, v_uv + vec2(o.x, -o.y)) + texture(SRC_raw, v_uv + vec2(-o.x, o.y)));
-    vec4 keep = step(vec4(u_threshold / (fi * 16384.0)), abs(c - avg)); // 1: differs too much, keep the pixel
+    vec4 keep = step(vec4(th / (fi * 16384.0)), abs(c - avg)); // 1: differs too much, keep the pixel
     c = mix(avg, c, keep);
   }
   fragColor = vec4(c.rgb, 1.0);
@@ -206,6 +229,16 @@ void main() {
 
 /** Deband strength used while measuring a chain's reach: the widest a deband pass ever spreads. */
 const DEBAND_MEASURE = 100;
+/**
+ * The least deband while HDR expands the picture (mpv's default deband-threshold), on the bright
+ * tones only (DEBAND_FRAG u_floor). Brightening a gradient two to four times makes the 8-bit steps
+ * in it that much taller, so skies band; Headroom HDR debands before expanding for the same reason.
+ * Shadows are not brightened, so they are left sharp (RTX HDR's deband is said to flatten them).
+ * The color tab's deband, when higher, wins.
+ */
+export const HDR_DEBAND = 48;
+/** What the presenter draws with no HDR set: the picture exactly as WebGL drew it (sRGB, no expansion). */
+const HDR_NONE: HdrValues = { ...NEUTRAL_HDR, hdrGamma: 0 };
 
 const VERT = `#version 300 es
 out vec2 v_uv;
@@ -297,9 +330,12 @@ export function setPassFusion(on: boolean): void { passFusion = on; }
 /**
  * colorOnly: no Anime4K; the frame at its own size with only the color controls (a video that is
  *   not upscaled while "also use colors when not upscaled" is on).
- * deband: include the deband pass; its strength comes from setColor (0 changes nothing).
+ * deband: include the deband pass; its strength comes from setColor (0 changes nothing), and
+ *   HDR_DEBAND on the bright tones while setHdr expands the picture.
+ * hdr: draw through the HDR presenter (hdr.ts) when this browser and display can show it; else
+ *   as usual (stats().hdr says which). The expansion comes from setHdr.
  */
-export interface RendererOptions { colorOnly?: boolean; deband?: boolean }
+export interface RendererOptions { colorOnly?: boolean; deband?: boolean; hdr?: boolean }
 
 export async function createAnime4kRenderer(
   video: RenderSource,
@@ -311,12 +347,19 @@ export async function createAnime4kRenderer(
 ): Promise<Anime4kRenderer> {
   const { w, h } = video instanceof ImageBitmap ? { w: video.width, h: video.height } : uploadSize(video);
   if (!w || !h) throw new Error('Waiting for video dimensions.');
+  // HDR: WebGPU takes the page's canvas and WebGL draws into one of its own, unseen (hdr.ts).
+  let presenter: HdrPresenter | null = null;
+  if (opts.hdr) {
+    try { presenter = await createHdrPresenter(canvas, onError); } catch { presenter = null; }
+  }
+  const glCanvas = presenter ? document.createElement('canvas') : canvas;
   try {
-    return await buildRenderer(video, canvas, settings, onError, opts.colorOnly ? 1 : wantScale, w, h, opts);
+    return await buildRenderer(video, glCanvas, settings, onError, opts.colorOnly ? 1 : wantScale, w, h, opts, presenter, canvas);
   } catch (e) {
     // A build that fails after creating its context must give it back: pages get ~16 contexts,
     // and a leaked one evicts the oldest, which may be another video's working renderer.
-    canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+    glCanvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+    presenter?.destroy();
     throw e;
   }
 }
@@ -330,6 +373,8 @@ async function buildRenderer(
   w: number,
   h: number,
   opts: RendererOptions,
+  presenter: HdrPresenter | null,
+  out: HTMLCanvasElement, // the canvas on the page: `canvas` itself, or the presenter's (HDR)
 ): Promise<Anime4kRenderer> {
   // ImageBitmap, not instanceof HTMLVideoElement: a video from another realm (iframe) is still a video.
   const isVideo = !(video instanceof ImageBitmap);
@@ -452,6 +497,7 @@ async function buildRenderer(
     canvas.width = bufW;
     canvas.height = bufH;
   }
+  syncOut();
   const presentPass = addPass('present', presentFrag(), [{ name: 'FRAME', tex: texOf(plan.final) }], []);
   const downH = startProgram(gl, vs, downHFrag());
   pendingPrograms.push({ ...downH, label: 'downscale' });
@@ -470,7 +516,8 @@ async function buildRenderer(
     color: uni(presentPass, 'u_color'), bri: uni(presentPass, 'u_bri'), con: uni(presentPass, 'u_con'),
     sat: uni(presentPass, 'u_sat'), invGamma: uni(presentPass, 'u_invGamma'), vib: uni(presentPass, 'u_vib'),
     warm: uni(presentPass, 'u_warm'), mag: uni(presentPass, 'u_mag'), grainSd: uni(presentPass, 'u_grainSd'),
-    seed: uni(presentPass, 'u_seed'), hue: uni(presentPass, 'u_hue'),
+    seed: uni(presentPass, 'u_seed'), hue: uni(presentPass, 'u_hue'), tone: uni(presentPass, 'u_tone'),
+    dither: uni(presentPass, 'u_dither'),
     down: uni(presentPass, 'u_down'), dstH: uni(presentPass, 'u_dstH'),
   };
   const downU = {
@@ -479,16 +526,20 @@ async function buildRenderer(
     ratio: gl.getUniformLocation(downH.prog, 'u_ratio'),
   };
   const debandU = debandPass ? uni(debandPass, 'u_threshold') : null;
+  const debandFloorU = debandPass ? uni(debandPass, 'u_floor') : null;
   let color: ColorValues | null = null;
-  let debandStrength = 0;
+  let debandStrength = 0; // the color tab's deband
+  let debandFloor = 0; // HDR_DEBAND while HDR expands (bright tones only), else 0
 
   /** Sets a pass's own uniforms (the generic loop only binds textures and sizes). */
   function passUniforms(c: CompiledPass) {
-    if (c === debandPass) gl!.uniform1f(debandU, debandStrength);
+    if (c === debandPass) { gl!.uniform1f(debandU, debandStrength); gl!.uniform1f(debandFloorU, debandFloor); }
     if (c !== presentPass) return;
     gl!.uniform1i(presentU.down, down ? 1 : 0);
     gl!.uniform1f(presentU.dstH, canvas.height);
     gl!.uniform1i(presentU.color, color ? 1 : 0);
+    gl!.uniform1i(presentU.dither, presenter ? 1 : 0);
+    gl!.uniform1f(presentU.seed, Math.random() * 1000);
     if (!color) return;
     const hue = (color.hue * Math.PI) / 180;
     gl!.uniform1f(presentU.bri, color.brightness);
@@ -499,8 +550,8 @@ async function buildRenderer(
     gl!.uniform1f(presentU.warm, color.temperature / 1000); // +100: red +0.1, blue -0.1
     gl!.uniform1f(presentU.mag, color.tint / 1250); // +100: green -0.08, red and blue +0.04
     gl!.uniform1f(presentU.grainSd, Math.sqrt(color.grain) / 255); // VLC's variance is in 8-bit code values squared
-    gl!.uniform1f(presentU.seed, Math.random() * 1000);
     gl!.uniform2f(presentU.hue, Math.cos(hue), Math.sin(hue));
+    gl!.uniform4f(presentU.tone, color.blacks / 100, color.shadows / 100, color.highlights / 100, color.whites / 100);
   }
 
   const vao = gl.createVertexArray()!;
@@ -549,6 +600,7 @@ async function buildRenderer(
     canvas.height = th;
     const { drawingBufferWidth: bw, drawingBufferHeight: bh } = gl!;
     if (bw < canvas.width || bh < canvas.height) { canvas.width = bw; canvas.height = bh; }
+    syncOut();
     freeDown();
     if (canvas.width < finalSize.w && canvas.height < finalSize.h) {
       const tex = gl!.createTexture()!;
@@ -573,6 +625,7 @@ async function buildRenderer(
     gl!.disable(gl!.STENCIL_TEST);
     if (down) drawDown();
     drawPass(presentPass, false);
+    presenter?.present(canvas);
     gl!.flush();
   }
 
@@ -757,6 +810,7 @@ async function buildRenderer(
       outputHeight: finalSize.h,
       timerSupported: !!timerExt,
       reach,
+      hdr: !!presenter,
     };
   }
 
@@ -775,6 +829,7 @@ async function buildRenderer(
     gl!.deleteVertexArray(vao);
     const lose = gl!.getExtension('WEBGL_lose_context');
     lose?.loseContext();
+    presenter?.destroy();
   }
 
   function render(frame?: RenderSource) {
@@ -815,6 +870,7 @@ async function buildRenderer(
     }
 
     drawPasses(canReuse && reuse!.mark(videoTex.tex, prevTex!.tex, reach!));
+    presenter?.present(canvas); // same task as the draw: the drawing buffer is still there
     drawn = true;
     prevValid = !frame;
 
@@ -837,5 +893,19 @@ async function buildRenderer(
     if (strength !== debandStrength) { debandStrength = strength; prevValid = false; }
   }
 
-  return { render, busy, destroy, stats, setColor, setDisplaySize };
+  /** Mirrors the WebGL canvas's size onto the page's canvas (HDR: they are two canvases). */
+  function syncOut() {
+    if (out === canvas || (out.width === canvas.width && out.height === canvas.height)) return;
+    out.width = canvas.width;
+    out.height = canvas.height;
+  }
+
+  function setHdr(v: HdrValues | null) {
+    presenter?.set(v ?? HDR_NONE);
+    const floor = presenter && v && v.hdrPeak > 1 ? HDR_DEBAND : 0;
+    if (floor !== debandFloor) { debandFloor = floor; prevValid = false; }
+  }
+
+  presenter?.set(HDR_NONE);
+  return { render, busy, destroy, stats, setColor, setDisplaySize, setHdr };
 }

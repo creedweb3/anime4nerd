@@ -1,10 +1,13 @@
-// The popup's folder tabs (upscale · color) and the color tab: ten sliders, the profile menu in
-// the color head, the colors on/off switch and "also use colors when not upscaled". The state
+// The popup's folder tabs (upscale · color · hdr · screen) and two of them. The color tab: fourteen
+// sliders in four groups, the profile menu in its head, the colors on/off switch and "also use
+// colors when not upscaled". The hdr tab: HDR output (three sliders and the measured screen maximum,
+// kept outside the profiles; not in the Firefox build, which cannot draw past white). The state
 // lives in chrome.storage.local (color.ts); the content script applies `values`.
 
 import {
-  COLOR_KEYS, COLOR_RANGE, COLOR_UNIT, MAX_PROFILES, NEUTRAL_COLOR, PERCENT_KEYS, PROFILE_NAME_MAX, UNIPOLAR,
-  ColorKey, ColorProfile, ColorState, ColorValues, DEFAULT_COLOR,
+  COLOR_KEYS, COLOR_RANGE, COLOR_UNIT, HDR_KEYS, MAX_PROFILES, NEUTRAL_COLOR, PERCENT_KEYS, PROFILE_NAME_MAX,
+  SLIDER_LABEL, SLIDER_NEUTRAL, UNIPOLAR,
+  ColorKey, ColorProfile, ColorState, ColorValues, DEFAULT_COLOR, HdrKey, SliderKey,
   cleanName, formatColor, isNeutral, loadColor, normalizeColor, onColorChanged, sameValues, saveColor,
   snapColor, toPosition, toValue,
 } from './color';
@@ -59,15 +62,16 @@ const NOTCH_PX = 100; // one wheel notch; many mice and touchpads send it as sev
 const WHEEL_UNIT_PX = [1, 40, 400]; // deltaMode pixels, lines, pages
 const RESET_SVG = '<svg viewBox="0 0 12 12" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6a3.5 3.5 0 1 0 1.1-2.55"/><path d="M2.3 1.6v2.2h2.2"/></svg>';
 
-function sliderRow(k: ColorKey): HTMLElement {
+function sliderRow(k: SliderKey): HTMLElement {
   const [min, max] = COLOR_RANGE[k];
+  const name = SLIDER_LABEL[k] ?? k;
   const row = document.createElement('div');
   row.className = 'cs cs-row';
   row.dataset.k = k;
-  row.innerHTML = `<span class="cs-name">${k}</span>`
-    + `<div class="cs-track" role="slider" tabindex="0" aria-label="${k}" aria-valuemin="${min}" aria-valuemax="${max}"><i class="cs-zero"></i><i class="cs-fill"></i><i class="cs-thumb"></i></div>`
-    + `<span class="cs-end"><button type="button" class="cs-reset" aria-label="reset ${k}" data-tip="reset ${k}">${RESET_SVG}</button>`
-    + `<b class="cs-val" tabindex="0" role="button" aria-label="type a value for ${k}"></b></span>`;
+  row.innerHTML = `<span class="cs-name">${name}</span>`
+    + `<div class="cs-track" role="slider" tabindex="0" aria-label="${name}" aria-valuemin="${min}" aria-valuemax="${max}"><i class="cs-zero"></i><i class="cs-fill"></i><i class="cs-thumb"></i></div>`
+    + `<span class="cs-end"><button type="button" class="cs-reset" aria-label="reset ${name}" data-tip="reset ${name}">${RESET_SVG}</button>`
+    + `<b class="cs-val" tabindex="0" role="button" aria-label="type a value for ${name}"></b></span>`;
   return row;
 }
 
@@ -122,7 +126,7 @@ function wireKeys(track: HTMLElement, step: (n: number) => void, reset: () => vo
 }
 
 /** Click the number (or Enter on it) to type a value; the percent ones are typed as percent. */
-function wireTyping(val: HTMLElement, k: ColorKey, get: () => number, set: (v: number) => void) {
+function wireTyping(val: HTMLElement, k: SliderKey, get: () => number, set: (v: number) => void) {
   const open = () => {
     const asPct = PERCENT_KEYS.has(k);
     const inp = document.createElement('input');
@@ -159,15 +163,15 @@ function wireTyping(val: HTMLElement, k: ColorKey, get: () => number, set: (v: n
 }
 
 /** A custom slider: a thin track, a tick at neutral, a fill from neutral to the thumb. Values are color.ts units. */
-function makeSlider(k: ColorKey, onInput: (k: ColorKey, v: number) => void): Slider {
+function makeSlider<K extends SliderKey>(k: K, onInput: (k: K, v: number) => void): Slider {
   const lo = UNIPOLAR.has(k) ? 0 : -1;
   const row = sliderRow(k);
   const track = byQ<HTMLElement>('.cs-track', row);
   const val = byQ<HTMLElement>('.cs-val', row);
   const frac = (t: number) => ((t - lo) / (1 - lo)) * 100; // percent across the track
-  let v = NEUTRAL_COLOR[k];
+  let v = SLIDER_NEUTRAL[k];
   // The selected profile's own value: ↺ shows (and resets to it) only when the value differs.
-  let base = NEUTRAL_COLOR[k];
+  let base = SLIDER_NEUTRAL[k];
   function paint() {
     const p = frac(toPosition(k, v)), z = frac(0);
     track.style.setProperty('--p', `${p}%`);
@@ -175,7 +179,7 @@ function makeSlider(k: ColorKey, onInput: (k: ColorKey, v: number) => void): Sli
     track.style.setProperty('--a', `${Math.min(p, z)}%`);
     track.style.setProperty('--w', `${Math.abs(p - z)}%`);
     const text = formatColor(k, v);
-    row.classList.toggle('changed', v !== NEUTRAL_COLOR[k]);
+    row.classList.toggle('changed', v !== SLIDER_NEUTRAL[k]);
     row.classList.toggle('edited', v !== base);
     row.classList.toggle('long', text.length > 4);
     val.textContent = text;
@@ -201,9 +205,61 @@ function makeSlider(k: ColorKey, onInput: (k: ColorKey, v: number) => void): Sli
 }
 
 const sliders = {} as Record<ColorKey, Slider>;
+const hdrSliders = {} as Record<HdrKey, Slider>;
 
 function showValues(v: ColorValues) {
   for (const k of COLOR_KEYS) sliders[k].set(v[k], false);
+}
+
+function showHdr() {
+  for (const k of HDR_KEYS) hdrSliders[k].set(cur.hdr[k], false);
+  for (const b of document.querySelectorAll<HTMLElement>('#hdr-gamma [data-g]')) b.setAttribute('aria-checked', String(Number(b.dataset.g) === cur.hdr.hdrGamma));
+  paintHdrNote();
+}
+
+/**
+ * HDR output needs a display in HDR mode (Windows: HDR on in display settings) and a browser that
+ * can draw brighter than white (Chrome's WebGPU canvas). The note in the hdr tab's head says which
+ * is missing, its tooltip how to fix it.
+ */
+function hdrSupport(): { ok: boolean; why: string; tip: string } {
+  if (!('gpu' in navigator)) return { ok: false, why: 'needs Chrome, Edge or Brave', tip: 'HDR output draws with WebGPU, which this browser does not have' };
+  if (!matchMedia('(dynamic-range: high)').matches) {
+    // The browser only says whether the screen is in HDR mode now, not whether it can be. A
+    // measured maximum above white means this screen showed HDR before, so HDR is just off.
+    const keep = 'Your settings are kept and start working once HDR is on';
+    return cur.hdr.hdrMax > 1
+      ? { ok: false, why: 'HDR is off: turn it on in display settings', tip: `This screen showed HDR when you measured it, but it is not in HDR mode now. Windows: Settings › Display › Use HDR. ${keep}` }
+      : { ok: false, why: 'needs an HDR screen with HDR on', tip: `The browser reports this screen is not in HDR mode. If it can show HDR, turn it on (Windows: Settings › Display › Use HDR). ${keep}` };
+  }
+  return { ok: true, why: '', tip: '' };
+}
+
+function paintHdrNote() {
+  const note = document.getElementById('hdr-note');
+  if (!note) return;
+  const { ok, why, tip } = hdrSupport();
+  const on = cur.hdr.hdrPeak > 1;
+  // As the color tab's dot: HDR reaches an upscaled video, or any while "also use colors" is on.
+  const reaches = (upscaled ?? true) || cur.always;
+  note.textContent = !ok ? why : !on ? 'off: set a peak above 1.0×' : !cur.on ? 'off: colors are switched off'
+    : !reaches ? 'off for this video: it is not upscaled' : 'brighter highlights on this screen';
+  note.classList.toggle('bad', !ok);
+  if (tip) note.dataset.tip = tip; else delete note.dataset.tip;
+  // The tab's dot: only while a peak is set; green when it reaches the screen, else red.
+  const dot = document.getElementById('h-dot');
+  if (dot) {
+    dot.hidden = !on;
+    const used = ok && cur.on && reaches;
+    dot.classList.toggle('off', !used);
+    dot.setAttribute('aria-label', used ? 'hdr in use' : 'hdr not in use');
+  }
+  document.getElementById('hdr-group')?.classList.toggle('hdr-na', !ok);
+  const max = document.getElementById('hdr-max');
+  if (max) {
+    const m = cur.hdr.hdrMax;
+    max.textContent = m > 0 ? `screen reaches ${m.toFixed(1)}× white${on && cur.hdr.hdrPeak > m ? ': peak eases into it' : ''}` : 'screen maximum not measured';
+  }
 }
 
 // --- elements ------------------------------------------------------------------------------
@@ -535,6 +591,7 @@ export function setColorVideo(isUpscaled: boolean | null): void {
   if (isUpscaled === upscaled) return;
   upscaled = isUpscaled;
   paintDot();
+  paintHdrNote();
 }
 
 /**
@@ -565,6 +622,7 @@ function paintSwitches() {
   always.classList.toggle('on', cur.always);
   alwaysState.textContent = cur.always ? 'currently: every video' : 'currently: upscaled videos only';
   paintDot();
+  paintHdrNote();
 }
 
 function wireSwitches() {
@@ -573,7 +631,7 @@ function wireSwitches() {
 }
 
 // --- tabs -------------------------------------------------------------------------------------
-type Tab = 'upscale' | 'color' | 'screen';
+type Tab = 'upscale' | 'color' | 'hdr' | 'screen';
 
 function selectTab(t: Tab) {
   document.body.dataset.tab = t;
@@ -588,7 +646,7 @@ function goTo(t: Tab) {
   ask(t, () => selectTab(t));
 }
 
-/** The performance verdict rides on the upscale tab: only its dot, in its colour; its words are the tooltip. */
+/** The performance verdict rides on the upscale tab: only its dot, in its colour; its words go to screen readers (no tooltip). */
 function mirrorVerdict() {
   const verdict = byQ<HTMLElement>('#verdict');
   const dot = byQ<HTMLElement>('#t-verdict');
@@ -596,7 +654,6 @@ function mirrorVerdict() {
     const words = (verdict.textContent ?? '').replace(/^●\s*/, '');
     dot.textContent = '●';
     dot.hidden = verdict.hidden;
-    dot.dataset.tip = words;
     dot.setAttribute('aria-label', words);
     dot.className = `t-verdict ${[...verdict.classList].filter((c) => c !== 'verdict').join(' ')}`;
   };
@@ -611,6 +668,7 @@ function wireTabs() {
 // --- start ------------------------------------------------------------------------------------
 function paintAll() {
   showValues(cur.values);
+  showHdr();
   paintSwitches();
   if (!naming) renderProfiles();
 }
@@ -623,12 +681,38 @@ function onStored(s: ColorState) {
   paintAll();
 }
 
+/**
+ * The color tab's sliders in the order a photo editor groups them: light (brightness, contrast,
+ * gamma), tone (dark to bright), color (white balance, then strength, then hue), clean-up.
+ */
+const SLIDER_GROUPS: readonly (readonly ColorKey[])[] = [
+  ['brightness', 'contrast', 'gamma'],
+  ['blacks', 'shadows', 'highlights', 'whites'],
+  ['temperature', 'tint', 'vibrance', 'saturation', 'hue'],
+  ['deband', 'grain'],
+];
+
 export function initColorTab(): void {
   const list = byQ<HTMLElement>('#cs-list');
-  for (const k of COLOR_KEYS) {
-    sliders[k] = makeSlider(k, (key, v) => valuesChanged({ ...cur.values, [key]: v }, true));
-    list.append(sliders[k].el);
+  for (const [i, group] of SLIDER_GROUPS.entries()) {
+    if (i) list.append(Object.assign(document.createElement('div'), { className: 'cs-sep' }));
+    for (const k of group) {
+      sliders[k] = makeSlider(k, (key, v) => valuesChanged({ ...cur.values, [key]: v }, true));
+      list.append(sliders[k].el);
+    }
   }
+  // Firefox has WebGPU but no extended tone mapping: HDR output cannot work there (hdr-support.ts).
+  if (__FIREFOX__) byQ<HTMLElement>('.c-tab[data-t="hdr"]').hidden = true;
+  const hdrList = byQ<HTMLElement>('#hdr-list');
+  for (const k of HDR_KEYS) {
+    hdrSliders[k] = makeSlider(k, (key, v) => { persist({ hdr: { ...cur.hdr, [key]: v } }, true); paintHdrNote(); });
+    hdrList.append(hdrSliders[k].el);
+  }
+  for (const b of document.querySelectorAll<HTMLElement>('#hdr-gamma [data-g]')) {
+    b.addEventListener('click', () => { persist({ hdr: { ...cur.hdr, hdrGamma: Number(b.dataset.g) } }); showHdr(); });
+  }
+  matchMedia('(dynamic-range: high)').addEventListener('change', paintHdrNote);
+  byQ<HTMLElement>('#hdr-cal').addEventListener('click', () => { void chrome.tabs.create({ url: chrome.runtime.getURL('calibrate.html') }); });
   wireTabs();
   wireSwitches();
   wireOutsideClicks();
