@@ -88,6 +88,12 @@ section { padding-block: clamp(56px, 7vw, 96px); border-top: 1px solid var(--lin
 /* The chips stretch to the strip width, so the three rows line up at both edges. */
 .get .tick .chip { flex: 1 1 auto; text-align: center; }
 .tick { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 28px; }
+/* the store rating under the hero buttons: one quiet line that links to the reviews */
+.proof { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: -6px; color: var(--dim); font-size: 12px; text-decoration: none; }
+.proof b { color: var(--fg); font-weight: 600; }
+.proof i { width: 1px; height: 12px; background: var(--line2); }
+.proof:hover span { color: var(--fg); }
+.st { color: var(--ok); letter-spacing: .08em; }
 
 /* the stage that holds the live popup and its labels */
 .sheet { position: relative; border: 1px solid var(--line); background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .022) 0 1px, transparent 1px 24px), repeating-linear-gradient(90deg, rgba(255, 255, 255, .022) 0 1px, transparent 1px 24px), #0d0d0d; padding: 40px 18px 22px; }
@@ -167,6 +173,26 @@ section { padding-block: clamp(56px, 7vw, 96px); border-top: 1px solid var(--lin
 .sec.wide { grid-template-columns: minmax(0, 1fr); row-gap: 36px; }
 .sec.wide > .rail { position: static; max-width: 64ch; }
 .sec.wide > .rail .intro { margin-bottom: 0; }
+
+/* reviews: a score box in the rail, quote cards in the body */
+.score { display: flex; align-items: center; gap: 14px; border: 1px solid var(--line); background: var(--panel); padding: 12px 16px; margin-bottom: 18px; }
+.score > b { font-size: 34px; line-height: 1; font-weight: 800; letter-spacing: -.04em; }
+.score small { display: block; color: var(--faint); font-size: 11px; }
+.rail > .btn { align-self: flex-start; }
+.reviews .q { margin: 0; border: 1px solid var(--line); background: var(--panel); padding: 14px 18px; display: flex; flex-direction: column; }
+.reviews blockquote { margin: 0; font-size: 15px; line-height: 1.6; color: var(--fg); }
+.reviews blockquote::before { content: "“"; color: var(--ok); }
+.reviews blockquote::after { content: "”"; color: var(--ok); }
+.reviews figcaption { margin-top: 10px; color: var(--faint); font-size: 11px; }
+.reviews figcaption::before { content: "— "; }
+.reviews .open { align-self: flex-end; margin-top: 10px; color: var(--faint); font-size: 11px; text-decoration: none; }
+.reviews .open:hover { color: var(--ok); }
+/* "translate" chip on a review in another language: the English opens in a small box below it */
+.reviews .tr { position: relative; align-self: flex-start; margin-top: 8px; border: 1px solid var(--line); padding: 2px 8px; color: var(--faint); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; cursor: help; }
+.reviews .tr:hover, .reviews .tr:focus-visible { color: var(--on); border-color: var(--line2); }
+.reviews .tip { position: absolute; left: 0; top: calc(100% + 8px); z-index: 5; width: max-content; max-width: min(420px, 70vw); background: #000; border: 1px solid var(--line2); padding: 8px 12px; color: var(--fg); font-size: 12px; line-height: 1.5; letter-spacing: 0; text-transform: none; opacity: 0; transform: translateY(-4px); pointer-events: none; transition: opacity .15s, transform .2s var(--ease); }
+.reviews .tip b { display: block; margin-bottom: 2px; color: var(--faint); font-weight: 400; font-size: 9px; letter-spacing: .16em; text-transform: uppercase; }
+.reviews .tr:hover .tip, .reviews .tr:focus .tip { opacity: 1; transform: none; }
 
 /* before / after slider */
 .compare { position: relative; width: 100%; aspect-ratio: 16 / 9; border: 1px solid var(--line2); overflow: hidden; user-select: none; touch-action: pan-y; background: #000; }
