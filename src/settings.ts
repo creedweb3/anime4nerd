@@ -58,9 +58,14 @@ export function frameVerdict(renderedFps: number, sourceFps: number | null): Fra
  * " · 8× capped: GPU load" when the renderer ran below the manual choice because the GPU could not
  * keep up (load-cap.ts), " · 8× capped: GPU limit" when the output did not fit its texture limit, else ''.
  */
-export function capNote(u: Upscale, actualScale: number, byLoad = false): string {
+export function capNote(u: Upscale, actualScale: number, byLoad = false, vlCapped = false): string {
   const want = requestedScale(u);
-  return want !== null && actualScale < want ? ` · ${want}× capped: ${byLoad ? 'GPU load' : 'GPU limit'}` : '';
+  const scaleCapped = want !== null && actualScale < want;
+  // One reason at the end ("4× capped · VL capped: GPU load"): callers cut it off at the colon.
+  const what = [scaleCapped ? `${want}× capped` : '', vlCapped ? 'VL capped' : ''].filter(Boolean).join(' · ');
+  if (!what) return '';
+  const why = scaleCapped && !byLoad ? (vlCapped ? 'GPU limit and load' : 'GPU limit') : 'GPU load';
+  return ` · ${what}: ${why}`;
 }
 
 /**
@@ -85,14 +90,30 @@ export interface Settings {
   upscale: Upscale;
   /** Shrink an upscale larger than the screen with a proper filter (gpu.ts setDisplaySize); on unless turned off. */
   antialias: boolean;
+  /** Network size for the main restore and x2 steps (see Shaders); auto unless changed. */
+  shaders: Shaders;
+  /** Set per renderer, never stored: run the VL networks (content.ts picks it from shaders and the GPU load; chain.ts anime4kFiles). */
+  vl?: boolean;
   /** Fullscreen on a screen shaped unlike the video: bars, zoom or stretch (see ScreenFit). */
   screenFit: ScreenFit;
 }
 
 /** Everything that changes the shader chain; a renderer is rebuilt when this changes. */
 export function chainKey(s: Settings): string {
-  return `${s.preset}|${s.darkenLines}|${s.thinLines}|${s.antialias}`;
+  return `${s.preset}|${s.darkenLines}|${s.thinLines}|${s.antialias}|${s.shaders}|${s.vl === true}`;
 }
+
+/**
+ * Anime4K's network size. fast: the M networks. hq: the largest, VL (about 3x the GPU work for
+ * little visible gain); a video falls back to M when it drops frames. auto (the default): VL too,
+ * falling back to M when it drops frames or when VL takes so much of the frame time that it is
+ * not worth it (load-cap.ts vlWorth).
+ */
+export type Shaders = 'fast' | 'hq' | 'auto';
+export const SHADERS: Shaders[] = ['auto', 'hq', 'fast'];
+
+/** Manga pages are still images with no frame limit: any choice but fast runs VL. */
+export const mangaVL = (s: Settings): boolean => s.shaders !== 'fast';
 
 export const PRESETS: { value: Preset; label: string; description: string }[] = [
   { value: 'A', label: 'Mode A', description: 'Most 1080p' },
@@ -114,6 +135,7 @@ export function normalize(raw: unknown): Settings {
     darkenLines: t.darkenLines === true,
     thinLines: t.thinLines === true,
     antialias: t.antialias !== false,
+    shaders: SHADERS.includes(t.shaders as Shaders) ? (t.shaders as Shaders) : 'auto',
     screenFit: SCREEN_FITS.some((f) => f.value === t.screenFit) ? (t.screenFit as ScreenFit) : 'original',
     // 16x and 32x were removed (impractical): an old choice of either becomes the largest left.
     upscale: UPSCALES.includes(t.upscale as Upscale) ? (t.upscale as Upscale) : ['16x', '32x'].includes(t.upscale as string) ? '8x' : 'auto',
@@ -225,6 +247,8 @@ export interface VideoInfo {
   status: Status;
   message: string;
   loadCapped?: boolean; // running below the wanted scale because the GPU could not keep up (load-cap.ts)
+  vl?: boolean; // the renderer runs the VL networks (Settings.shaders)
+  vlCapped?: boolean; // hq or auto fell back to M because the GPU could not keep up
   drm?: boolean; // DRM-protected, also while off: the browser gives extensions only black frames of it (content.ts)
   stats: {
     gpuMs: number | null; samples: number[]; cpuMs: number; fps: number; passes: number;

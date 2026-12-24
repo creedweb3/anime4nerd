@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {
   Measured, SEVERE_DRAWN, SEVERE_MS, SUSTAIN_MS, allowedScale, median, overloadFor, overloaded, pixelCost, predictAt,
-  capHelped, lowerHelps, smoothMs, stepDownTo,
+  capHelped, lowerHelps, smoothMs, stepDownTo, vlWorth,
 } from '../src/load-cap';
 import { chainCost, passWeight } from '../src/chain';
 import type { Settings } from '../src/settings';
@@ -14,7 +14,7 @@ const test = (name: string, fn: () => void) => tests.push([name, fn]);
 // 24 fps: a 41.7 ms frame limit; 80% of it is 33.3 ms.
 const BUDGET = 1000 / 24;
 const FIT = BUDGET * 0.8;
-const A: Settings = { mode: 'auto', preset: 'A', darkenLines: false, thinLines: false, upscale: '8x' };
+const A = { mode: 'auto', preset: 'A', darkenLines: false, thinLines: false, upscale: '8x' } as Settings;
 const cost = (s: number) => chainCost(A, 960, 540, s);
 const m = (...pairs: [number, number][]): Measured => new Map(pairs);
 
@@ -165,6 +165,20 @@ test('capHelped: a cap that did not clearly reduce the drops was a false alarm',
   assert.equal(capHelped(0.6, 0.9), true); // much better
   assert.equal(capHelped(0.85, 0.86), false); // no real change: the GPU was not the reason
   assert.equal(capHelped(0.85, 0.8), false);
+});
+
+test('vlWorth: auto keeps VL only while it leaves half the frame limit free', () => {
+  assert.equal(vlWorth(undefined, BUDGET), true); // not measured yet: keep VL
+  assert.equal(vlWorth(30, null), true); // frame rate unknown: only drops decide
+  assert.equal(vlWorth(BUDGET * 0.5, BUDGET), true);
+  assert.equal(vlWorth(BUDGET * 0.51, BUDGET), false);
+});
+
+test('chainCost: VL costs far more than M at the same scale, so it is dropped before a scale', () => {
+  const vl = (s: number) => chainCost({ ...A, vl: true }, 1920, 1080, s);
+  const mm = (s: number) => chainCost({ ...A, vl: false }, 1920, 1080, s);
+  assert.ok(vl(2) > mm(2) * 1.5, `VL ${vl(2)} vs M ${mm(2)}`);
+  assert.ok(vl(4) > mm(4) * 1.3, `VL ${vl(4)} vs M ${mm(4)}`);
 });
 
 test('smoothMs: a scale\'s GPU time follows new checks without jumping on one', () => {

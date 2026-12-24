@@ -118,7 +118,7 @@
 .scene .pre .ms b span { grid-area: 1 / 1; }
 .scene .pre .ms .ok { color: var(--ok); font-size: 9px; margin-left: auto; }
 .scene .pre .track { height: 6px; background: var(--bar-dim); margin-top: 9px; position: relative; }
-.scene .pre .track i { position: absolute; inset: 0; background: var(--bar); transform-origin: left; transform: scaleX(.36); }
+.scene .pre .track i { position: absolute; inset: 0; background: var(--bar); transform-origin: left; transform: scaleX(.12); }
 .scene .pre .track s { position: absolute; top: -3px; bottom: -3px; right: 0; border-left: 1px dashed var(--faint); }
 .scene .s5 .cur { animation-name: c5; }
 .scene .s5 .sel { animation-name: sel5; }
@@ -129,7 +129,7 @@
 @keyframes sel5 { 0%, 32% { transform: none; } 38%, 88% { transform: translateY(calc(100% + 5px)); } 95%, 100% { transform: none; } }
 @keyframes hide5 { 0%, 33% { opacity: 1; } 36%, 90% { opacity: 0; } 95%, 100% { opacity: 1; } }
 @keyframes show5 { 0%, 33% { opacity: 0; } 36%, 90% { opacity: 1; } 95%, 100% { opacity: 0; } }
-@keyframes bar5 { 0%, 33% { transform: scaleX(.36); } 46%, 88% { transform: scaleX(.57); } 96%, 100% { transform: scaleX(.36); } }
+@keyframes bar5 { 0%, 33% { transform: scaleX(.12); } 46%, 88% { transform: scaleX(.29); } 96%, 100% { transform: scaleX(.12); } }
 
 /* ---------- f · limit it to some sites ---------- */
 .scene .ext { position: absolute; left: 14px; top: 47px; width: 352px; border: 1px solid var(--line2); background: var(--bg); padding: 8px 10px; }

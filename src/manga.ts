@@ -10,7 +10,7 @@
 // redone only when the preset changes. Black-and-white pages are kept grey (the shaders add a
 // slight colour cast to grey input). Alt+M flips back to the originals.
 
-import { chainKey, type Settings } from './settings';
+import { chainKey, mangaVL, type Settings } from './settings';
 import type { RenderSource } from './gpu';
 import { MANGA_PROTOCOL, type MangaSites, loadMangaSites, onMangaSitesChanged } from './manga-sites';
 import {
@@ -176,7 +176,7 @@ export function startManga(getSettings: () => Settings, loadGpu: () => Promise<G
 
   // Anti-alias only shrinks video to its size on screen; pages are never shrunk, so turning it
   // on or off must not upscale every page again.
-  const settingsTag = () => chainKey({ ...getSettings(), antialias: true });
+  const settingsTag = () => chainKey({ ...getSettings(), antialias: true, vl: mangaVL(getSettings()) });
 
   // ---- detection -------------------------------------------------------------------------
 
@@ -426,7 +426,7 @@ export function startManga(getSettings: () => Settings, loadGpu: () => Promise<G
         dropRenderer();
         const out = document.createElement('canvas');
         try {
-          cached = { key, out, r: await gpu.createAnime4kRenderer(bitmap as RenderSource, out, { ...getSettings(), upscale: '2x' }, () => {}, 2) };
+          cached = { key, out, r: await gpu.createAnime4kRenderer(bitmap as RenderSource, out, { ...getSettings(), upscale: '2x', vl: mangaVL(getSettings()) }, () => {}, 2) };
         } catch (e) {
           out.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext(); // do not hold a context per failed page
           throw e;

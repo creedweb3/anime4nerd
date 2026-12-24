@@ -9,7 +9,7 @@ import type { ColorState } from './color';
 import { COLOR_TAB_CSS, FullscreenColorTab, colorsShown } from './fullscreen-color';
 import { EMPTY_META, type PageLabel, videoLabel } from './media-meta';
 import {
-  PRESETS, SCREEN_FITS, ScreenFit, Settings, Upscale, VideoInfo, capNote, frameVerdict, liftLoadCap, saveSettings, shapeLabel,
+  PRESETS, SCREEN_FITS, SHADERS, ScreenFit, Settings, Shaders, Upscale, VideoInfo, capNote, frameVerdict, liftLoadCap, saveSettings, shapeLabel,
   shapesDiffer, VERDICT_TEXT, setSource,
 } from './settings';
 
@@ -108,6 +108,10 @@ button:active { filter: brightness(1.25); }
 .label { color: #585858; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; margin-top: 2px; }
 .row { display: flex; gap: 4px; }
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+/* upscale | shaders on one line, split by their number of buttons (4 | 3), spaced as the rest of the page */
+.pair { display: grid; grid-template-columns: 4fr 3fr; column-gap: 10px; }
+.pair > div { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.pair .opt { min-width: 0; }
 .opt { flex: 1; border: 1px solid #3a3a3a; background: transparent; color: #8d8d8d; padding: 3px 0; font-size: 11px; text-align: center; }
 .opt:hover { color: #e4e4e4; }
 .opt[aria-checked="true"] { background: #fff; border-color: #fff; color: #000; }
@@ -256,7 +260,10 @@ export class FullscreenMenu {
     upPage.append(
       ...this.group('preset', PRESETS.map((p) => [p.value, p.label]), (v) => ({ preset: v as Settings['preset'] }), 'preset', 'grid'),
       this.effects(),
-      ...this.group('upscale', UPSCALES, (v) => ({ upscale: v as Upscale }), 'upscale', 'row'),
+      this.pair(
+        this.group('upscale', UPSCALES, (v) => ({ upscale: v as Upscale }), 'upscale', 'row'),
+        this.group('shaders', SHADERS.map((v) => [v, v]), (v) => ({ shaders: v as Shaders }), 'shaders', 'row'),
+      ),
       this.fitRow(),
     );
     this.colorTab.el.classList.add('tpage');
@@ -345,7 +352,7 @@ export class FullscreenMenu {
    * A label and its radio buttons, laid out as an even `grid` (3 per row), a single `row` of equal
    * buttons, or a `pick` row of buttons as wide as their words.
    */
-  private group(name: string, opts: [string, string][], patch: (v: string) => Partial<Settings>, field: 'preset' | 'upscale' | 'screenFit', layout: 'grid' | 'row' | 'pick'): HTMLElement[] {
+  private group(name: string, opts: [string, string][], patch: (v: string) => Partial<Settings>, field: 'preset' | 'upscale' | 'screenFit' | 'shaders', layout: 'grid' | 'row' | 'pick'): HTMLElement[] {
     const label = document.createElement('div');
     label.className = 'label';
     label.textContent = name;
@@ -361,13 +368,26 @@ export class FullscreenMenu {
       b.textContent = text;
       b.addEventListener('click', (e) => {
         if (!this.genuine(e)) return;
-        // The upscale already chosen, clicked again: run it again even if the GPU-load cap held it down.
-        if (field === 'upscale' && this.settings().upscale === value) liftLoadCap().catch(() => {});
+        // The upscale (or hq / auto shaders) already chosen, clicked again: run it again even if the GPU-load cap held it down.
+        const again = (field === 'upscale' && this.settings().upscale === value) || (field === 'shaders' && value !== 'fast' && this.settings().shaders === value);
+        if (again) liftLoadCap().catch(() => {});
         else saveSettings(patch(value)).catch(() => {});
       });
       row.append(b);
     }
     return [label, row];
+  }
+
+  /** Two label-and-buttons groups side by side (upscale | shaders): the menu stays as tall as with one. */
+  private pair(left: HTMLElement[], right: HTMLElement[]): HTMLElement {
+    const box = document.createElement('div');
+    box.className = 'pair';
+    for (const parts of [left, right]) {
+      const col = document.createElement('div');
+      col.append(...parts);
+      box.append(col);
+    }
+    return box;
   }
 
   /**
@@ -455,6 +475,7 @@ export class FullscreenMenu {
     this.paintCard(t, s);
     for (const b of this.panel.querySelectorAll<HTMLButtonElement>('[data-preset]')) b.setAttribute('aria-checked', String(b.dataset.preset === s.preset));
     for (const b of this.panel.querySelectorAll<HTMLButtonElement>('[data-upscale]')) b.setAttribute('aria-checked', String(b.dataset.upscale === s.upscale));
+    for (const b of this.panel.querySelectorAll<HTMLButtonElement>('[data-shaders]')) b.setAttribute('aria-checked', String(b.dataset.shaders === s.shaders));
     for (const b of this.panel.querySelectorAll<HTMLButtonElement>('[data-screen-fit]')) b.setAttribute('aria-checked', String(b.dataset.screenFit === s.screenFit));
     const differ = !!t && shapesDiffer(screen.width, screen.height, t.width, t.height);
     this.fitBox.hidden = !differ;
@@ -480,7 +501,13 @@ export class FullscreenMenu {
    * "N× capped" shows in the warn colour.
    */
   private paintCard(t: VideoInfo | null, s: Settings) {
-    if (!t) { for (const e of [this.title, this.tag, this.epName, this.siteEl, this.resEl]) e.textContent = ''; return; }
+    // No video tracked yet (the moment after fullscreen opens): say so, no empty tag box.
+    if (!t) {
+      for (const e of [this.tag, this.epName, this.siteEl, this.resEl]) e.textContent = '';
+      this.title.textContent = 'No video found yet';
+      this.tag.hidden = true;
+      return;
+    }
     const site = this.page?.host || t.frameHost;
     const { title, tag, episodeName } = videoLabel(this.page?.meta ?? EMPTY_META, t.media, site);
     const p = (h: number) => (h ? `${h}p` : '?');
@@ -488,7 +515,7 @@ export class FullscreenMenu {
     const outH = st?.outputHeight ?? t.height * 2; // 2x is the default before rendering starts
     const out = st ? `${st.outputWidth}×${st.outputHeight}` : p(outH);
     const scale = t.height ? Math.round(outH / t.height) : 0;
-    const capFull = st ? capNote(s.upscale, scale, t.loadCapped) : ''; // " · 8× capped: GPU load"
+    const capFull = st ? capNote(s.upscale, scale, t.loadCapped, t.vlCapped) : ''; // " · 8× capped: GPU load"
     const cap = capFull.replace(/: .*$/, '').replace(/^ · /, '');
     const output = `→ ${out} (${scale}×)${cap ? ` · ${cap}` : ''}`;
     const impossible = t.status === 'Unavailable';
@@ -523,7 +550,7 @@ export class FullscreenMenu {
     const gpu = s?.gpuMs ?? null;
     const load = live && budget !== null && gpu !== null ? gpu / budget : null;
     let cls = 'dim';
-    let verdict = s ? 'paused' : (t?.status.toLowerCase() ?? '');
+    let verdict = s ? 'paused' : (t?.status.toLowerCase() ?? 'waiting for video');
     if (live) {
       const fv = load === null && !s!.timerSupported ? frameVerdict(s!.fps, fps) : null;
       if (fv) { cls = fv; verdict = VERDICT_TEXT[fv]; } else if (load === null) { cls = 'ok'; verdict = 'running'; } else if (load > 1) { cls = 'bad'; verdict = 'dropping frames'; } else if (load > 0.8) { cls = 'warn'; verdict = 'near limit'; } else { cls = 'ok'; verdict = 'keeping up'; }

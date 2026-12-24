@@ -19,7 +19,7 @@ import { MangaMode, startManga } from './manga';
 import { syncTicketsFromSite } from './tickets';
 import {
   CostOf, Measured, OVERLOAD_AFTER_MS, RESUME_GRACE_MS, START_GRACE_MS, VERIFY_MS, allowedScale, capHelped, lowerHelps, median,
-  overloadFor, overloaded, pixelCost, smoothMs, stepDownTo,
+  VL_HEAVY_MS, overloadFor, overloaded, pixelCost, smoothMs, stepDownTo, vlWorth,
 } from './load-cap';
 
 type GpuModule = typeof import('./gpu');
@@ -115,13 +115,20 @@ class VideoUpscaler {
   // GPU-load cap (load-cap.ts): the highest scale this video may use after it ran too slow, the
   // median GPU time at each scale it ran at, when the renderer was built, and the last check.
   private loadCap: number | null = null;
-  private measured: Measured = new Map();
+  // Median GPU time at each scale, per network size: one predicts the other (measuredFor).
+  private measuredM: Measured = new Map();
+  private measuredVL: Measured = new Map();
+  // Network size (Settings.shaders): the renderer runs VL; this video fell back to M (frames
+  // dropped, or with auto VL not worth its time), before any scale is dropped.
+  private builtVL = false;
+  private netDown = false;
+  private vlHeavySince: number | null = null; // auto: when VL's time last went over half the frame limit (vlWorth)
   // When the current unbroken overload began.
   private overSince: number | null = null;
   // Shares of frames drawn during the current overload; a cap being checked (did it help?); and
   // how much longer a drop must last on this video (doubled after each false alarm).
   private overDrawn: number[] = [];
-  private capCheck: { before: number; until: number; drawn: number[] } | null = null;
+  private capCheck: { before: number; until: number; drawn: number[]; net: boolean } | null = null;
   private capSlow = 1;
   // Load checks wait until then (a new renderer warming up, a cold GPU, playback just resumed);
   // a video's first renderer gets the longest wait.
@@ -199,7 +206,7 @@ class VideoUpscaler {
     this.onUpdate = onUpdate;
     const sync = () => this.sync();
     // A new source or size: the load cap and the measured GPU time were for the old one.
-    const reset = () => { this.liftCap(); this.measured = new Map(); this.coldStart = true; this.teardown(); this.sync(); };
+    const reset = () => { this.liftCap(); this.measuredM = new Map(); this.measuredVL = new Map(); this.coldStart = true; this.teardown(); this.sync(); };
     // A seek decodes frames nobody draws (from the keyframe to the target): not dropped frames.
     const seeking = () => { this.stopLoop(); this.drawWindow = []; if (this.canvas) this.canvas.hidden = true; };
     const report = () => { this.sync(); this.onUpdate(); };
@@ -258,6 +265,8 @@ class VideoUpscaler {
       drm: this.drm,
       stats: this.currentStats(),
       loadCapped: !!this.renderer && this.scale < this.rawScale(),
+      vl: !!this.renderer && this.builtVL,
+      vlCapped: !!this.renderer && this.netDown,
       media: mediaSessionMeta(),
     };
   }
@@ -365,7 +374,8 @@ class VideoUpscaler {
     // A settings change lifts the load cap; a different chain also costs differently, so its
     // measured time no longer predicts anything (a new upscale choice keeps it).
     if (chainChanged) this.liftCap();
-    if (chainKey(s) !== chainKey(this.settings)) this.measured = new Map();
+    // Only a different chain: the shaders choice changes which network runs, and each has its own times.
+    if (chainKey({ ...s, shaders: 'fast' }) !== chainKey({ ...this.settings, shaders: 'fast' })) { this.measuredM = new Map(); this.measuredVL = new Map(); }
     const fitChanged = s.screenFit !== this.settings.screenFit;
     this.settings = s;
     if (chainChanged || this.mangaOnly()) this.teardown();
@@ -478,6 +488,7 @@ class VideoUpscaler {
     this.builtDeband = this.wantsDeband();
     this.builtHdr = this.hdr() !== null;
     this.scale = this.builtColorOnly ? 1 : this.wantedScale();
+    this.builtVL = !this.builtColorOnly && this.wantsVL();
     const gen = this.generation;
 
     const canvas = document.createElement('canvas');
@@ -495,7 +506,7 @@ class VideoUpscaler {
     try {
       const { createAnime4kRenderer } = await loadGpu();
       if (gen !== this.generation) return;
-      const r = await createAnime4kRenderer(v, canvas, this.settings, (msg) => {
+      const r = await createAnime4kRenderer(v, canvas, { ...this.settings, vl: this.builtVL }, (msg) => {
         if (gen === this.generation) this.fail(msg);
       }, this.scale, { colorOnly: this.builtColorOnly, deband: this.builtDeband, hdr: this.builtHdr });
       if (gen !== this.generation) { r.destroy(); return; }
@@ -868,7 +879,7 @@ class VideoUpscaler {
    * the earliest START_GRACE_MS + SEVERE_MS later).
    */
   liftLoadCap() {
-    if (this.loadCap === null && !this.capCheck) return;
+    if (this.loadCap === null && !this.capCheck && !this.netDown) return;
     this.liftCap();
     this.coldStart = true; // a much heavier scale: the full start-up grace before any check
     this.scale = this.rawScale();
@@ -883,6 +894,8 @@ class VideoUpscaler {
     this.overDrawn = [];
     this.capCheck = null;
     this.capSlow = 1;
+    this.netDown = false;
+    this.vlHeavySince = null;
   }
 
   /**
@@ -899,11 +912,15 @@ class VideoUpscaler {
     if (now - this.loadCheckAt < LOAD_CHECK_MS || this.video.paused) return;
     this.loadCheckAt = now;
     // A hidden tab draws nothing: its missing frames say nothing about the GPU.
-    if (document.hidden) { this.overSince = null; this.drawWindow = []; return; }
+    if (document.hidden) { this.overSince = null; this.vlHeavySince = null; this.drawWindow = []; return; }
     const s = r.stats();
     // GPU time per frame: timer queries, or without them (Firefox) fence timing.
     const gpu = s.timerSupported ? s.samples : s.busySamples;
-    if (gpu.length >= MIN_LOAD_SAMPLES) this.measured = new Map(this.measured).set(this.scale, smoothMs(this.measured.get(this.scale), median(gpu)));
+    if (gpu.length >= MIN_LOAD_SAMPLES) {
+      const was = this.builtVL ? this.measuredVL : this.measuredM;
+      const next = new Map(was).set(this.scale, smoothMs(was.get(this.scale), median(gpu)));
+      if (this.builtVL) this.measuredVL = next; else this.measuredM = next;
+    }
     // Frames drawn against frames the decoder produced, over the last 2 s of playback.
     const decoded = this.video.getVideoPlaybackQuality?.().totalVideoFrames ?? 0;
     this.drawWindow.push({ t: now, drawn: this.framesDrawn, decoded });
@@ -914,22 +931,46 @@ class VideoUpscaler {
     const budget = this.frameBudget();
     // Rebuilt after this frame finishes, not inside it.
     const rebuild = () => window.setTimeout(() => { if (this.renderer === r) { this.teardown(); this.sync(); } }, 0);
-    if (now < this.graceUntil) { this.overSince = null; this.overDrawn = []; return; }
+    if (now < this.graceUntil) { this.overSince = null; this.overDrawn = []; this.vlHeavySince = null; return; }
     if (this.verifyCap(now, drawn, rebuild)) return;
-    if (this.scale <= 2) { this.overSince = null; return; }
+    // Auto: VL that takes more than half the frame limit for VL_HEAVY_MS is not worth it (it adds
+    // little to see), even with no frames dropped yet. Judged on its smoothed time at this scale.
+    if (this.builtVL && this.settings.shaders === 'auto') {
+      const heavy = !vlWorth(this.measuredVL.get(this.scale), budget);
+      this.vlHeavySince = heavy ? (this.vlHeavySince ?? now) : null;
+      if (this.vlHeavySince !== null && now - this.vlHeavySince >= VL_HEAVY_MS) {
+        this.netDown = true;
+        this.vlHeavySince = null;
+        this.overSince = null;
+        this.overDrawn = [];
+        rebuild();
+        return;
+      }
+    }
+    // At 2x only VL has a lighter step left (its M networks).
+    if (this.scale <= 2 && !this.builtVL) { this.overSince = null; return; }
     const isOver = overloaded({ drawn, gpuMs: gpu, budgetMs: budget });
     const over = overloadFor(this.overSince, now, isOver ? drawn : null, gpu.length >= MIN_LOAD_SAMPLES, this.capSlow);
     this.overSince = over.since;
     this.overDrawn = isOver && drawn !== null ? [...this.overDrawn, drawn] : [];
     if (!over.fire) return;
-    const target = stepDownTo(this.scale, this.measured, budget, this.costOf());
     const before = median(this.overDrawn);
     this.overSince = null;
     this.overDrawn = [];
+    // VL first: the M networks at the same scale cost about a third and look nearly the same,
+    // so the picture keeps its size; a lower scale is the next step if M drops frames too.
+    if (this.builtVL) {
+      this.netDown = true;
+      this.capCheck = { before, until: 0, drawn: [], net: true };
+      rebuild();
+      return;
+    }
+    const measured = this.measuredFor(false); // M's own times, or VL's scaled down until M has run
+    const target = stepDownTo(this.scale, measured, budget, this.costOf(false));
     // A lower scale that would hardly lighten the GPU would not stop these drops: not the GPU.
-    if (!lowerHelps(this.scale, target, this.measured, this.costOf())) return;
+    if (!lowerHelps(this.scale, target, measured, this.costOf(false))) return;
     this.loadCap = target;
-    this.capCheck = { before, until: 0, drawn: [] };
+    this.capCheck = { before, until: 0, drawn: [], net: false };
     rebuild();
   }
 
@@ -946,7 +987,9 @@ class VideoUpscaler {
     if (now < c.until || !c.drawn.length) return true;
     this.capCheck = null;
     if (capHelped(c.before, median(c.drawn))) return false;
-    this.loadCap = null;
+    // Auto keeps M anyway while VL is not worth its time: undoing would only bring VL back to drop it again.
+    if (c.net && this.settings.shaders === 'auto' && !vlWorth(this.measuredVL.get(this.scale), this.frameBudget())) return false;
+    if (c.net) this.netDown = false; else this.loadCap = null;
     this.capSlow *= 2;
     rebuild();
     return true;
@@ -957,19 +1000,38 @@ class VideoUpscaler {
     return this.sourceFps ? 1000 / (this.sourceFps * (this.video.playbackRate || 1)) : null;
   }
 
-  /** Relative GPU cost of this video's chain at a scale (chain.ts chainCost, once gpu.js is loaded). */
-  private costOf(): CostOf {
+  /** Relative GPU cost of this video's chain at a scale, with the M or VL networks (chain.ts chainCost, once gpu.js is loaded). */
+  private costOf(vl: boolean): CostOf {
     const gpu = loadedGpu;
     if (!gpu) return pixelCost;
     const { w, h } = uploadSize(this.video);
     const shown = this.shownPx();
-    return (scale) => gpu.chainCost(this.settings, w, h, scale, shown);
+    const s = { ...this.settings, vl };
+    return (scale) => gpu.chainCost(s, w, h, scale, shown);
   }
 
-  /** The scale to run: the wanted one, held down by the GPU-load cap (load-cap.ts). */
+  /** GPU times with one network size: its own, or until it has run, the other's scaled by the ratio of their costs. */
+  private measuredFor(vl: boolean): Measured {
+    const own = vl ? this.measuredVL : this.measuredM;
+    const other = vl ? this.measuredM : this.measuredVL;
+    if (own.size || !other.size) return own;
+    const from = this.costOf(!vl);
+    const to = this.costOf(vl);
+    return new Map([...other].map(([s, ms]) => [s, (ms * to(s)) / from(s)]));
+  }
+
+  /**
+   * The scale to run: the wanted one, held down by the GPU-load cap (load-cap.ts). Judged with the
+   * M networks: a larger picture counts for more than VL, which is dropped first (watchLoad).
+   */
   private wantedScale(): number {
     // Judged against the scale running now (or last run): only a step up is predicted.
-    return allowedScale(this.rawScale(), this.scale, this.measured, this.frameBudget(), this.loadCap, this.costOf());
+    return allowedScale(this.rawScale(), this.scale, this.measuredFor(false), this.frameBudget(), this.loadCap, this.costOf(false));
+  }
+
+  /** Run VL (Settings.shaders): with hq and auto, until this video fell back to M (watchLoad). */
+  private wantsVL(): boolean {
+    return this.settings.shaders !== 'fast' && !this.netDown;
   }
 
   /** Manual 2x-8x, or in auto 4x (a second x2 pass) only when the picture is drawn at more than 2x the source in device pixels. */

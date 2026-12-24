@@ -766,7 +766,8 @@ try {
   const tFocus = await tipOf();
   await popup.keyboard.press('Escape');
   const tEsc = await tipOf();
-  check('tooltip: shown at once on keyboard focus and tied to its element; Esc hides it', tFocus.focus === 'mode' && tFocus.shown && tFocus.text.startsWith('Mode') && tFocus.describes === 'mode'
+  // Shift+Tab from the bug button: the shader box (status, GPU and clock take no focus).
+  check('tooltip: shown at once on keyboard focus and tied to its element; Esc hides it', tFocus.focus === 'net' && tFocus.shown && tFocus.text.startsWith('Shaders') && tFocus.describes === 'net'
     && tFocus.inside && !tEsc.shown && tEsc.describes === '', JSON.stringify({ tFocus, tEsc: tEsc.shown }));
 
   // A popup with no manga card (it shows the upscale pills): a tooltip's size and place do not depend on where the one before it was.
@@ -1491,8 +1492,9 @@ try {
         };
       }),
       perf: vis(document.getElementById('perf')), pmap: vis(document.getElementById('pmap')), manga: vis(document.getElementById('manga-card')),
-      // The status shows as the upscale tab's dot (the heading is hidden); its words are the dot's tooltip.
-      verdict: vis(tabDot) ? `${tabDot.textContent} ${tabDot.dataset.tip ?? ''}` : '', verdictColour: getComputedStyle(tabDot).color, verdictTip: verdict.dataset.tip ?? '', tiles: document.getElementById('k-load').textContent,
+      // The status shows as the upscale tab's dot (the heading is hidden); its words are the dot's
+      // aria-label, for screen readers (popup-color.ts mirrorVerdict: no tooltip on a tab).
+      verdict: vis(tabDot) ? `${tabDot.textContent} ${tabDot.getAttribute('aria-label') ?? ''}` : '', verdictColour: getComputedStyle(tabDot).color, verdictTip: verdict.dataset.tip ?? '', tiles: document.getElementById('k-load').textContent,
       count: document.getElementById('count').textContent,
       height: body.scrollHeight, scrolls: body.scrollHeight > body.clientHeight, scrollsClass: document.documentElement.classList.contains('scrolls'),
       bodyWidth: bRect.width, barWidth: body.offsetWidth - body.clientWidth, maxHeight: body.style.maxHeight,

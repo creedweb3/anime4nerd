@@ -8,6 +8,7 @@ import restoreM from './shaders/Anime4K_Restore_CNN_M.glsl';
 import restoreSoftM from './shaders/Anime4K_Restore_CNN_Soft_M.glsl';
 import upscaleVL from './shaders/Anime4K_Upscale_CNN_x2_VL.glsl';
 import upscaleDenoiseVL from './shaders/Anime4K_Upscale_Denoise_CNN_x2_VL.glsl';
+import upscaleDenoiseM from './shaders/Anime4K_Upscale_Denoise_CNN_x2_M.glsl';
 import upscaleM from './shaders/Anime4K_Upscale_CNN_x2_M.glsl';
 import darkenHQ from './shaders/Anime4K_Darken_HQ.glsl';
 import thinHQ from './shaders/Anime4K_Thin_HQ.glsl';
@@ -59,18 +60,25 @@ const ANIME4K_SHADERS: Record<string, string> = {
   'Anime4K_Restore_CNN_Soft_M.glsl': restoreSoftM,
   'Anime4K_Upscale_CNN_x2_VL.glsl': upscaleVL,
   'Anime4K_Upscale_Denoise_CNN_x2_VL.glsl': upscaleDenoiseVL,
+  'Anime4K_Upscale_Denoise_CNN_x2_M.glsl': upscaleDenoiseM,
   'Anime4K_Upscale_CNN_x2_M.glsl': upscaleM,
   'Anime4K_Darken_HQ.glsl': darkenHQ,
   'Anime4K_Thin_HQ.glsl': thinHQ,
 };
 
-/** Standard Anime4K mpv preset chains (file names): one x2 step, plus an extra (M) x2 step per doubling beyond 2x. */
+/**
+ * Standard Anime4K mpv preset chains (file names): one x2 step, plus an extra (M) x2 step per doubling beyond 2x.
+ * The main restore and x2 steps use the M networks unless s.vl picks VL (content.ts): measured on real
+ * episodes, VL and M differ noticeably on under 1% of pixels (SSIM 0.99) while M costs about a third
+ * of the network time (docs/TECHNICAL.md, "M or VL").
+ */
 function anime4kFiles(s: Settings, scale: number): string[] {
   const p: Preset = s.preset;
+  const net = s.vl ? 'VL' : 'M';
   const files = ['Anime4K_Clamp_Highlights.glsl'];
-  if (p === 'A' || p === 'AA') files.push('Anime4K_Restore_CNN_VL.glsl');
-  if (p === 'B' || p === 'BB') files.push('Anime4K_Restore_CNN_Soft_VL.glsl');
-  files.push(p === 'C' || p === 'CA' ? 'Anime4K_Upscale_Denoise_CNN_x2_VL.glsl' : 'Anime4K_Upscale_CNN_x2_VL.glsl');
+  if (p === 'A' || p === 'AA') files.push(`Anime4K_Restore_CNN_${net}.glsl`);
+  if (p === 'B' || p === 'BB') files.push(`Anime4K_Restore_CNN_Soft_${net}.glsl`);
+  files.push(p === 'C' || p === 'CA' ? `Anime4K_Upscale_Denoise_CNN_x2_${net}.glsl` : `Anime4K_Upscale_CNN_x2_${net}.glsl`);
   if (p === 'AA' || p === 'CA') files.push('Anime4K_Restore_CNN_M.glsl');
   if (p === 'BB') files.push('Anime4K_Restore_CNN_Soft_M.glsl');
   for (let k = scale; k > 2; k /= 2) files.push('Anime4K_Upscale_CNN_x2_M.glsl');

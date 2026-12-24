@@ -2,7 +2,25 @@
 
 ## Unreleased
 
+### Changed
+- The shaders now follow the GPU. By default ("auto") Anime4K's large VL
+  networks run as before, and a video switches to the medium M ones when it
+  drops frames, or when VL takes more than half of each frame's time. That
+  costs almost nothing to see: on 24 frames from eight shows (old and new:
+  Bleach, Dragon Ball, DBZ, Daima, One Piece, Demon Slayer, JJK) the two
+  differ on under 1% of pixels, only along lines, while M takes about a
+  third of the network time (Mode A at 1080p to 4K on an RTX 2060: 5.2 ms
+  instead of 15.2 ms). Weaker GPUs gain the most: an Apple M2 in Firefox went
+  from 143 ms to 34 ms per 1080p frame. M is dropped to before the upscale
+  (4× stays 4× while M keeps up). Mode C's M size uses Anime4K's M
+  denoising upscaler.
+
 ### Added
+- Shaders box in the popup's top bar, beside the mode: "auto" (the default,
+  above), "hq" (VL, switching to M only when frames drop) or "fast" (always
+  M). Picking hq or auto again brings VL back after a switch, as picking the
+  upscale again does after a cap. The card says "VL capped" while a video runs
+  M in their place. The fullscreen menu has the same three choices.
 - Tone sliders in the color tab: blacks, shadows, highlights and whites
   change one part of the picture's brightness without moving the rest
   (darker shadows with the highlights left alone, say), the way photo

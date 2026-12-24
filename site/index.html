@@ -160,7 +160,7 @@
         <div class="pan"><div class="phead"><span>preset</span><span>budget 41.7 ms</span></div>
         <div class="grid"><span class="t"><b>Mode A</b><small>sharp</small></span><span class="t"><b>Mode B</b><small>soft</small></span><span class="t"><b>Mode C</b><small>denoise</small></span><span data-aim="1" class="t"><b>A+A</b><small>sharper, heavy</small></span><span class="t"><b>B+B</b><small>softer, heavy</small></span><span class="t"><b>C+A</b><small>denoise+sharp</small></span><span class="sel"></span></div>
         </div>
-        <div class="pan"><div class="ms"><span>per frame</span><b><span class="a">15.1 ms</span><span class="aa">23.7 ms</span></b><span class="ok">● keeping up</span></div><div class="track"><i></i><s></s></div></div>
+        <div class="pan"><div class="ms"><span>per frame</span><b><span class="a">5.2 ms</span><span class="aa">12.3 ms</span></b><span class="ok">● keeping up</span></div><div class="track"><i></i><s></s></div></div>
         </div>
         <svg class="cur" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 2 L3 18 L7.5 13.8 L10.5 20 L13.2 18.8 L10.3 12.8 L16.5 12.6 Z" fill="#eceded" stroke="#08090a" stroke-width="1.4" stroke-linejoin="round"/></svg>
         </div></div>
@@ -171,16 +171,16 @@
         <table>
         <thead><tr><th>Preset</th><th>What it does</th><th>Best for</th><th>GPU per frame</th></tr></thead>
         <tbody>
-        <tr><td>Mode A</td><td>Restore, then 2× upscale</td><td>most 1080p</td><td class="num"><div class="bar-cell">15.1 ms<span class="meter"><i style="width:36%"></i></span></div></td></tr>
-        <tr><td>Mode B</td><td>Soft restore, then 2× upscale</td><td>clean sources</td><td class="num"><div class="bar-cell">≈15 ms<span class="meter"><i style="width:36%"></i></span></div></td></tr>
-        <tr><td>Mode C</td><td>Denoise and 2× upscale</td><td>noisy video</td><td class="num"><div class="bar-cell">13.2 ms<span class="meter"><i style="width:32%"></i></span></div></td></tr>
-        <tr><td>A + A</td><td>Mode A plus a second restore</td><td>soft 720p</td><td class="num"><div class="bar-cell">23.7 ms<span class="meter"><i style="width:57%"></i></span></div></td></tr>
-        <tr><td>B + B</td><td>Mode B plus a second soft restore</td><td>gentle sharpening</td><td class="num"><div class="bar-cell">≈24 ms<span class="meter"><i style="width:57%"></i></span></div></td></tr>
-        <tr><td>C + A</td><td>Denoise, then sharp restore</td><td>old or compressed</td><td class="num"><div class="bar-cell">15.8 ms<span class="meter"><i style="width:38%"></i></span></div></td></tr>
+        <tr><td>Mode A</td><td>Restore, then 2× upscale</td><td>most 1080p</td><td class="num"><div class="bar-cell">5.2 ms<span class="meter"><i style="width:12%"></i></span></div></td></tr>
+        <tr><td>Mode B</td><td>Soft restore, then 2× upscale</td><td>clean sources</td><td class="num"><div class="bar-cell">5.2 ms<span class="meter"><i style="width:12%"></i></span></div></td></tr>
+        <tr><td>Mode C</td><td>Denoise and 2× upscale</td><td>noisy video</td><td class="num"><div class="bar-cell">3.6 ms<span class="meter"><i style="width:9%"></i></span></div></td></tr>
+        <tr><td>A + A</td><td>Mode A plus a second restore</td><td>soft 720p</td><td class="num"><div class="bar-cell">12.3 ms<span class="meter"><i style="width:29%"></i></span></div></td></tr>
+        <tr><td>B + B</td><td>Mode B plus a second soft restore</td><td>gentle sharpening</td><td class="num"><div class="bar-cell">12.2 ms<span class="meter"><i style="width:29%"></i></span></div></td></tr>
+        <tr><td>C + A</td><td>Denoise, then sharp restore</td><td>old or compressed</td><td class="num"><div class="bar-cell">10.5 ms<span class="meter"><i style="width:25%"></i></span></div></td></tr>
         </tbody>
         </table>
         </div>
-        <p class="note">Bars show share of the 41.7 ms frame budget. B and B+B are estimated from A and A+A, which use networks of the same size. Measured in Chrome on an RTX 2060; Firefox runs at about the same speed but cannot show GPU time, so its panel shows frame rate instead.</p>
+        <p class="note">Bars show share of the 41.7 ms frame budget. Measured on an RTX 2060, 1080p source to 4K, every frame drawn in full; the default auto shaders run the larger VL networks while they fit in half the budget (Mode A about 15 ms) and the M ones shown here when they do not. Firefox runs at about the same speed but cannot show GPU time, so its panel shows frame rate instead.</p>
       </div>
   </section>
 

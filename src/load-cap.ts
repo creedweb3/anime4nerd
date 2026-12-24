@@ -139,6 +139,21 @@ export function overloadFor(
   return { since: start, fire: (timed && drawn < SEVERE_DRAWN && lasted >= SEVERE_MS * slow) || lasted >= SUSTAIN_MS * slow };
 }
 
+/** Auto shaders: VL is worth its GPU time only while it stays under this share of the frame limit (it adds little to see). */
+const VL_SHARE = 0.5;
+
+/**
+ * Whether auto shaders keep VL: its measured GPU time leaves half the frame limit free. Unknown
+ * (no timings, no frame rate): kept. Dropped frames step VL back to M anyway, for hq too
+ * (content.ts watchLoad).
+ */
+/** VL must stay over that share this long without a break before auto drops it: one slow window (a busy moment) is not enough. */
+export const VL_HEAVY_MS = 4000;
+
+export function vlWorth(ms: number | undefined, budgetMs: number | null): boolean {
+  return ms === undefined || !budgetMs || ms <= budgetMs * VL_SHARE;
+}
+
 /** A step down must be predicted to cut the GPU time by at least this share... */
 const MIN_SAVING = 0.15;
 /** ...and after it, the share of frames drawn must rise by at least this much (or reach DRAWN_MIN). */

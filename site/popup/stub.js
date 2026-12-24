@@ -51,14 +51,16 @@
 
   // One 1080p video in a normal-size player. GPU time per frame is the site's measured RTX 2060
   // cost of the preset; 4x about doubles it, and 8x is held at 4x (8K output, the extension's cap).
-  const COST = { A: 15.1, B: 15.0, C: 13.2, AA: 23.7, BB: 24.0, CA: 15.8 };
+  // VL by default (auto and hq: one 1080p video fits easily on this GPU); fast runs M.
+  const COST = { A: 5.2, B: 5.2, C: 3.6, AA: 12.3, BB: 12.2, CA: 10.5 };
+  const COST_HQ = { A: 15.2, B: 15.2, C: 8.0, AA: 22.9, BB: 22.9, CA: 15.5 };
   const samples = [];
   let tick = 0;
   function video() {
     const enabled = !!store.local['anime4k-sources']?.['stream.example::blob:'];
     const s = store.sync.anime4k;
     const scale = s.upscale === '4x' || s.upscale === '8x' ? 4 : 2;
-    const ms = ((COST[s.preset] ?? 15.1) + (s.darkenLines ? 0.4 : 0) - (s.thinLines ? 0 : 0.9)) * (scale / 2);
+    const ms = (((s.shaders === 'fast' ? COST : COST_HQ)[s.preset] ?? 5.2) + (s.darkenLines ? 0.4 : 0) - (s.thinLines ? 0 : 0.9)) * (scale / 2);
     tick += 1;
     for (let i = 0; i < 6; i++) samples.push(ms * (0.92 + Math.sin((tick * 6 + i) / 7) * 0.06 + Math.random() * 0.1));
     while (samples.length > 120) samples.shift();

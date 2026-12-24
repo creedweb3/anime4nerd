@@ -96,8 +96,8 @@ body::-webkit-scrollbar-thumb { border-width: 3px 3px 3px 0; }
  */
 .chip.mode { position: relative; flex: none; padding: 0; }
 .chip.mode:hover, .chip.mode:has([aria-expanded="true"]) { border-color: var(--line2); }
-.chip.mode:has(#mode:focus-visible) { border-color: var(--on); outline: 1px solid var(--on); outline-offset: 1px; }
-#mode {
+.chip.mode:has(> button:focus-visible) { border-color: var(--on); outline: 1px solid var(--on); outline-offset: 1px; }
+.chip.mode > button {
   appearance: none;
   display: block;
   margin: 0;
@@ -125,10 +125,10 @@ body::-webkit-scrollbar-thumb { border-width: 3px 3px 3px 0; }
 }
 /* While the list is open everything under the header steps back (dimmed and slightly blurred); the header row stays as it is. */
 body > * { transition: opacity 0.12s, filter 0.12s; }
-body:has(#mode[aria-expanded="true"]) > :not(.bar) { opacity: 0.4; filter: blur(1.5px); }
+body:has(.chip.mode > [aria-expanded="true"]) > :not(.bar) { opacity: 0.4; filter: blur(1.5px); }
 /* ...and nothing outside the list reacts to the pointer (no hand cursor, hover or tooltip): a click there only closes the list. */
-body:has(#mode[aria-expanded="true"]) > :not(.bar),
-body:has(#mode[aria-expanded="true"]) .bar > :not(#modeChip) { pointer-events: none; }
+body:has(.chip.mode > [aria-expanded="true"]) > :not(.bar),
+body:has(.chip.mode > [aria-expanded="true"]) .bar > :not(:has(> [aria-expanded="true"])) { pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { body > * { transition: none; } }
 .mode-opt { display: flex; align-items: baseline; gap: 6px; padding: 4px 8px 4px 5px; border: 1px solid transparent; cursor: pointer; } /* 5px: the names start under the chip's own text */
 .mode-opt b { width: 5ch; color: var(--fg); font-weight: 400; }
