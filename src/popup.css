@@ -744,6 +744,12 @@ body.no-tabs[data-tab="color"] .tab-upscale, body.no-tabs[data-tab="hdr"] .tab-u
 .hdr-note { margin: -2px 0 6px; color: var(--dim); font-size: 10px; }
 .hdr-note.bad { color: rgba(var(--r), 0.9); }
 .hdr-na #hdr-list { opacity: 0.5; } /* still settable: the screen may switch to HDR later */
+/* hdr gamma: three choices on a row lined up with the sliders above (color.ts HDR_GAMMAS). */
+.hdr-gamma { display: grid; grid-template-columns: 11ch 1fr; align-items: center; gap: 8px; margin-top: 3px; }
+.hdr-gamma-opts { display: flex; gap: 4px; }
+.hdr-gamma-opts .mp-btn { font-size: 10px; padding: 1px 8px; }
+.hdr-gamma-opts .mp-btn[aria-checked="true"] { background: var(--on); border-color: var(--on); color: #000; font-weight: 600; }
+.hdr-na .hdr-gamma { opacity: 0.5; }
 .hdr-cal { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; color: var(--dim); font-size: 10px; }
 .hdr-cal .mp-btn { font-size: 10px; padding: 2px 8px; }
 .hdr-na .hdr-cal { opacity: 0.5; }

@@ -196,6 +196,8 @@ const DEBAND_RANGE = 20;
  * averages four pixels on a ring around this one (radius grows each iteration, direction from a
  * per-pixel hash) and takes that average where it is within the threshold, i.e. in flat areas
  * where bands are; edges stay. u_threshold is mpv's deband-threshold, our "deband" value.
+ * u_floor is HDR's (HDR_DEBAND), only on the bright tones HDR expands: shadows and midtones keep
+ * their fine detail, as they keep their level.
  * The hash is per pixel, not per frame, so a still frame stays still (frame reuse relies on it).
  */
 const DEBAND_FRAG = `#version 300 es
@@ -205,10 +207,13 @@ out vec4 fragColor;
 uniform sampler2D SRC_raw;
 uniform vec2 SRC_size;
 uniform float u_threshold;
+uniform float u_floor;
 ${HASH_GLSL}
 void main() {
   vec4 c = texture(SRC_raw, v_uv);
   vec2 px = v_uv * SRC_size;
+  // Where hdr.ts expansionGain starts to brighten (encoded luma 0.45 is about 17% light).
+  float th = max(u_threshold, u_floor * smoothstep(0.45, 0.7, dot(c.rgb, vec3(0.2126, 0.7152, 0.0722))));
   for (int i = 1; i <= ${DEBAND_ITERATIONS}; i++) {
     float fi = float(i);
     float dist = hash12(px + fi * 7.13) * ${DEBAND_RANGE}.0 * fi;
@@ -216,7 +221,7 @@ void main() {
     vec2 o = dist * vec2(cos(dir), sin(dir)) / SRC_size;
     vec4 avg = 0.25 * (texture(SRC_raw, v_uv + o) + texture(SRC_raw, v_uv - o)
       + texture(SRC_raw, v_uv + vec2(o.x, -o.y)) + texture(SRC_raw, v_uv + vec2(-o.x, o.y)));
-    vec4 keep = step(vec4(u_threshold / (fi * 16384.0)), abs(c - avg)); // 1: differs too much, keep the pixel
+    vec4 keep = step(vec4(th / (fi * 16384.0)), abs(c - avg)); // 1: differs too much, keep the pixel
     c = mix(avg, c, keep);
   }
   fragColor = vec4(c.rgb, 1.0);
@@ -225,11 +230,15 @@ void main() {
 /** Deband strength used while measuring a chain's reach: the widest a deband pass ever spreads. */
 const DEBAND_MEASURE = 100;
 /**
- * The least deband while HDR expands the picture (mpv's default deband-threshold). Brightening a
- * gradient two to four times makes the 8-bit steps in it that much taller, so skies band; Headroom
- * HDR debands before expanding for the same reason. The color tab's deband, when higher, wins.
+ * The least deband while HDR expands the picture (mpv's default deband-threshold), on the bright
+ * tones only (DEBAND_FRAG u_floor). Brightening a gradient two to four times makes the 8-bit steps
+ * in it that much taller, so skies band; Headroom HDR debands before expanding for the same reason.
+ * Shadows are not brightened, so they are left sharp (RTX HDR's deband is said to flatten them).
+ * The color tab's deband, when higher, wins.
  */
 export const HDR_DEBAND = 48;
+/** What the presenter draws with no HDR set: the picture exactly as WebGL drew it (sRGB, no expansion). */
+const HDR_NONE: HdrValues = { ...NEUTRAL_HDR, hdrGamma: 0 };
 
 const VERT = `#version 300 es
 out vec2 v_uv;
@@ -321,8 +330,8 @@ export function setPassFusion(on: boolean): void { passFusion = on; }
 /**
  * colorOnly: no Anime4K; the frame at its own size with only the color controls (a video that is
  *   not upscaled while "also use colors when not upscaled" is on).
- * deband: include the deband pass; its strength comes from setColor (0 changes nothing), at least
- *   HDR_DEBAND while setHdr expands the picture.
+ * deband: include the deband pass; its strength comes from setColor (0 changes nothing), and
+ *   HDR_DEBAND on the bright tones while setHdr expands the picture.
  * hdr: draw through the HDR presenter (hdr.ts) when this browser and display can show it; else
  *   as usual (stats().hdr says which). The expansion comes from setHdr.
  */
@@ -517,14 +526,14 @@ async function buildRenderer(
     ratio: gl.getUniformLocation(downH.prog, 'u_ratio'),
   };
   const debandU = debandPass ? uni(debandPass, 'u_threshold') : null;
+  const debandFloorU = debandPass ? uni(debandPass, 'u_floor') : null;
   let color: ColorValues | null = null;
-  let debandStrength = 0; // what the deband pass uses: the larger of the two below
-  let colorDeband = 0; // the color tab's
-  let hdrDeband = 0; // HDR_DEBAND while HDR expands, else 0
+  let debandStrength = 0; // the color tab's deband
+  let debandFloor = 0; // HDR_DEBAND while HDR expands (bright tones only), else 0
 
   /** Sets a pass's own uniforms (the generic loop only binds textures and sizes). */
   function passUniforms(c: CompiledPass) {
-    if (c === debandPass) gl!.uniform1f(debandU, debandStrength);
+    if (c === debandPass) { gl!.uniform1f(debandU, debandStrength); gl!.uniform1f(debandFloorU, debandFloor); }
     if (c !== presentPass) return;
     gl!.uniform1i(presentU.down, down ? 1 : 0);
     gl!.uniform1f(presentU.dstH, canvas.height);
@@ -880,12 +889,7 @@ async function buildRenderer(
    */
   function setColor(v: ColorValues | null) {
     color = v;
-    colorDeband = v?.deband ?? 0;
-    applyDeband();
-  }
-
-  function applyDeband() {
-    const strength = Math.max(colorDeband, hdrDeband);
+    const strength = v?.deband ?? 0;
     if (strength !== debandStrength) { debandStrength = strength; prevValid = false; }
   }
 
@@ -897,11 +901,11 @@ async function buildRenderer(
   }
 
   function setHdr(v: HdrValues | null) {
-    presenter?.set(v ?? NEUTRAL_HDR);
-    hdrDeband = presenter && v && v.hdrPeak > 1 ? HDR_DEBAND : 0;
-    applyDeband();
+    presenter?.set(v ?? HDR_NONE);
+    const floor = presenter && v && v.hdrPeak > 1 ? HDR_DEBAND : 0;
+    if (floor !== debandFloor) { debandFloor = floor; prevValid = false; }
   }
 
-  presenter?.set(NEUTRAL_HDR);
+  presenter?.set(HDR_NONE);
   return { render, busy, destroy, stats, setColor, setDisplaySize, setHdr };
 }

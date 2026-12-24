@@ -128,14 +128,19 @@ test('HDR is off by default, stays out of the profiles and follows the colors sw
   assert.deepEqual(s.hdr, NEUTRAL_HDR);
   assert.equal(appliedHdr(s), null);
   const on = { ...s, hdr: normalizeHdr({ hdrPeak: 3, hdrReach: 0.7, hdrColor: 0.456, hdrMax: 4.04 }) };
-  assert.deepEqual(appliedHdr(on), { hdrPeak: 3, hdrReach: 0.7, hdrColor: 0.46, hdrMax: 4 });
+  assert.deepEqual(appliedHdr(on), { hdrPeak: 3, hdrReach: 0.7, hdrColor: 0.46, hdrMax: 4, hdrGamma: 2.2 });
   assert.equal(appliedHdr({ ...on, on: false }), null);
   assert.equal(appliedColor(on), null, 'HDR alone is not a color grade');
   assert.ok(!('hdrPeak' in s.profiles[0].v), 'profiles do not carry HDR');
-  assert.deepEqual(normalizeHdr({ hdrPeak: 99, hdrReach: 'x', hdrColor: 3, hdrMax: 1 }), { hdrPeak: 8, hdrReach: 0.5, hdrColor: 1, hdrMax: 0 }, 'below what can be measured: not measured');
+  assert.deepEqual(normalizeHdr({ hdrPeak: 99, hdrReach: 'x', hdrColor: 3, hdrMax: 1 }), { hdrPeak: 8, hdrReach: 0.5, hdrColor: 1, hdrMax: 0, hdrGamma: 2.2 }, 'below what can be measured: not measured');
   assert.equal(normalizeHdr({ hdrMax: 40 }).hdrMax, 16);
   assert.equal(normalizeHdr({ hdrFrom: 0.6 }).hdrReach, 0.5, 'the old key is dropped');
   assert.equal(normalizeHdr({ hdrPeak: 3 }).hdrColor, 0, 'saved before hdr colour existed: colours as they were');
+  assert.equal(normalizeHdr({ hdrPeak: 3 }).hdrGamma, 2.2, 'saved before hdr gamma existed: 2.2');
+  assert.equal(normalizeHdr({ hdrGamma: 0 }).hdrGamma, 0, 'sRGB kept');
+  assert.equal(normalizeHdr({ hdrGamma: 2.4 }).hdrGamma, 2.4);
+  assert.equal(normalizeHdr({ hdrGamma: 1.8 }).hdrGamma, 2.2, 'not one of the choices: the default');
+  assert.equal(normalizeHdr({ hdrGamma: '2.4' }).hdrGamma, 2.2, 'not a number: the default');
 });
 
 test('the tone curve keeps rising at every single control extreme (no tone reversal)', () => {

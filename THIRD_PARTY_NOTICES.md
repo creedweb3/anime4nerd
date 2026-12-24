@@ -23,7 +23,7 @@ shaders in a browser; it does not modify them.
   `LICENSE.headroom`)
 - Changes: reads Anime4Nerd's rendered frame instead of the video; sharpening, debanding (the
   WebGL chain's own is used) and the trained model left out; wide colour and colour boost on
-  one slider; the blown-out shaping scales only the added light; a frame over 1920x1080 is
+  one slider; the light is read with a chosen gamma (sRGB, 2.2 or 2.4); the blown-out shaping scales only the added light; a frame over 1920x1080 is
   first reduced reading every pixel, so the first analysis pass no longer skips pixels.
 
 ## Test artwork (not shipped in the extension)

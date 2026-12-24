@@ -173,7 +173,7 @@ struct U {
   vivid: f32,     // 0..1: how much coloured lights are boosted like white ones
   gamut: f32,     // 0..1: how far vivid colours are stretched toward the P3 edge
   sat: f32,       // colour boost (1 = none)
-  p0: f32,
+  gamma: f32,     // how the picture is read as light: 0 = sRGB, else a pure power (color.ts HDR_GAMMAS)
 };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var samp: sampler;
@@ -265,12 +265,16 @@ fn clipDepth(uv: vec2f) -> f32 {
   // 0.45 of the added light and the shaping adds at most 0.4 x coverage of it, so the gain
   // stays at or under the peak.
   let gain = 1.0 + max(0.0, expansionGain(bright, coverage, scene) - 1.0) * shape;
+  // The light that is expanded: the picture read with the chosen gamma. The analysis above stays
+  // on sRGB (its thresholds are Headroom's); the two differ only in the shadows, which do not expand.
+  // Change from Headroom (sRGB only): gamma 2.2 or 2.4 keeps anime's blacks black in HDR mode.
+  let base = select(lin, pow(enc, vec3f(u.gamma)), u.gamma > 0.0);
   // Wide colour. Converting Rec.709 to P3 exactly leaves every colour where it was. For vivid
   // colours, blend toward reading the same numbers as P3, which slides them out toward the P3
   // edge. Greys are the same either way, muted colours are left alone, and skin is excluded.
   let vividness = (maxc(enc) - min(enc.r, min(enc.g, enc.b))) / max(maxc(enc), 0.0001);
   let stretch = u.gamut * smoothstep(0.3, 0.8, vividness) * (1.0 - skin);
-  var hdr = max(mix(TO_P3 * lin, lin, stretch), vec3f(0.0)) * gain;
+  var hdr = max(mix(TO_P3 * base, base, stretch), vec3f(0.0)) * gain;
   // Colour boost, in P3 so it can go past Rec.709. Skin gets almost none, so faces don't go orange.
   let sat = 1.0 + (u.sat - 1.0) * (1.0 - 0.9 * skin);
   hdr = max(mix(vec3f(lumaP3(hdr)), hdr, sat), vec3f(0.0));
@@ -407,7 +411,7 @@ export async function createHdrPresenter(out: HTMLCanvasElement, onError: (msg: 
       const headroom = h.hdrMax > 0 ? h.hdrMax : h.hdrPeak;
       // Shaping and colour lights at Headroom's defaults. hdr colour 0..1 is wide colour 0..1 and
       // colour boost 1..1.3: at 0.5, Headroom's defaults (0.5 and 1.15).
-      device.queue.writeBuffer(mainU, 0, new Float32Array([h.hdrPeak, h.hdrReach, headroom, 0.5, 0.5, h.hdrColor, 1 + 0.3 * h.hdrColor, 0]));
+      device.queue.writeBuffer(mainU, 0, new Float32Array([h.hdrPeak, h.hdrReach, headroom, 0.5, 0.5, h.hdrColor, 1 + 0.3 * h.hdrColor, h.hdrGamma]));
     },
     destroy() {
       if (destroyed) return;

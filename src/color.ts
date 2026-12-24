@@ -7,7 +7,7 @@
 // (a tone curve on luma, as in photo editors), vibrance, temperature, tint and deband are our own.
 // The color math itself is in the present shader in gpu.ts.
 //
-// HDR output (hdrPeak, hdrReach, hdrColor, and the display's measured maximum hdrMax) is kept apart from the profiles: it depends on the display, not
+// HDR output (hdrPeak, hdrReach, hdrColor, hdrGamma, and the display's measured maximum hdrMax) is kept apart from the profiles: it depends on the display, not
 // on the look, so picking a profile never turns it off. Its math is in hdr.ts.
 
 export const COLOR_KEYS = [
@@ -24,8 +24,18 @@ export type ColorValues = Record<ColorKey, number>;
  */
 export const HDR_KEYS = ['hdrPeak', 'hdrReach', 'hdrColor'] as const;
 export type HdrKey = typeof HDR_KEYS[number];
-/** The sliders, and the display's maximum measured on calibrate.html (times SDR white; 0 = not measured). */
-export type HdrValues = Record<HdrKey, number> & { hdrMax: number };
+/**
+ * The sliders, the display's maximum measured on calibrate.html (times SDR white; 0 = not
+ * measured), and the gamma the picture is read with (HDR_GAMMAS).
+ */
+export type HdrValues = Record<HdrKey, number> & { hdrMax: number; hdrGamma: number };
+/**
+ * How the HDR presenter turns the picture into light (hdr.ts). 0: sRGB, as Windows shows SDR in HDR
+ * mode, which lifts the darkest tones toward grey; 2.2: a typical SDR monitor, which anime is made
+ * to look right on (the default); 2.4: darker still, as a TV in a dark room (BT.1886). RTX HDR offers
+ * the same choice through its contrast setting.
+ */
+export const HDR_GAMMAS = [0, 2.2, 2.4] as const;
 /** What calibrate.html can measure. */
 export const HDR_MAX_RANGE = [1.5, 16] as const;
 
@@ -67,8 +77,8 @@ export const NEUTRAL_COLOR: ColorValues = {
   vibrance: 1, temperature: 0, tint: 0, deband: 0, grain: 0,
 };
 
-/** HDR off; how far it reaches once turned on (Headroom HDR's default); colours as they were; display not measured. */
-export const NEUTRAL_HDR: HdrValues = { hdrPeak: 1, hdrReach: 0.5, hdrColor: 0, hdrMax: 0 };
+/** HDR off; how far it reaches once turned on (Headroom HDR's default); colours as they were; display not measured; gamma 2.2. */
+export const NEUTRAL_HDR: HdrValues = { hdrPeak: 1, hdrReach: 0.5, hdrColor: 0, hdrMax: 0, hdrGamma: 2.2 };
 
 /** The neutral (centre) value of every slider. */
 export const SLIDER_NEUTRAL: Record<SliderKey, number> = { ...NEUTRAL_COLOR, hdrPeak: NEUTRAL_HDR.hdrPeak, hdrReach: NEUTRAL_HDR.hdrReach, hdrColor: NEUTRAL_HDR.hdrColor };
@@ -91,13 +101,14 @@ export function normalizeValues(raw: unknown): ColorValues {
   return Object.fromEntries(COLOR_KEYS.map((k) => [k, snapColor(k, t[k])])) as ColorValues;
 }
 
-/** The HDR values, each snapped; missing ones neutral (HDR off, display not measured). */
+/** The HDR values, each snapped; missing ones neutral (HDR off, display not measured, gamma 2.2). */
 export function normalizeHdr(raw: unknown): HdrValues {
   const t = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof HdrValues, unknown>>;
   const m = t.hdrMax;
   const hdrMax = typeof m === 'number' && Number.isFinite(m) && m >= HDR_MAX_RANGE[0]
     ? Number(Math.min(HDR_MAX_RANGE[1], Math.round(m * 10) / 10).toFixed(1)) : 0;
-  return { hdrPeak: snapColor('hdrPeak', t.hdrPeak), hdrReach: snapColor('hdrReach', t.hdrReach), hdrColor: snapColor('hdrColor', t.hdrColor), hdrMax };
+  const hdrGamma = (HDR_GAMMAS as readonly unknown[]).includes(t.hdrGamma) ? t.hdrGamma as number : NEUTRAL_HDR.hdrGamma;
+  return { hdrPeak: snapColor('hdrPeak', t.hdrPeak), hdrReach: snapColor('hdrReach', t.hdrReach), hdrColor: snapColor('hdrColor', t.hdrColor), hdrMax, hdrGamma };
 }
 
 export const isNeutral = (v: ColorValues): boolean => COLOR_KEYS.every((k) => v[k] === NEUTRAL_COLOR[k]);

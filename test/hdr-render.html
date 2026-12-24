@@ -22,7 +22,8 @@ import { createAnime4kRenderer } from './gpu-color.js';
 
 const W = 640, H = 360;
 const SETTINGS = { mode: 'auto', preset: 'A', darkenLines: false, thinLines: false, upscale: '2x' };
-const HDR = (o) => ({ hdrPeak: 4, hdrReach: 0.5, hdrColor: 0, hdrMax: 0, ...o });
+// hdrGamma 0 (sRGB) unless a check says otherwise: the expected values below are sRGB's.
+const HDR = (o) => ({ hdrPeak: 4, hdrReach: 0.5, hdrColor: 0, hdrMax: 0, hdrGamma: 0, ...o });
 const lin = (x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
 
 /** A frame of grey `bg` (0..255) with rectangles [x, y, w, h, v] on it, v a grey or [r, g, b]. */
@@ -181,6 +182,27 @@ try {
     };
     const plain = worstJump(await draw(stairs, HDR())), smooth = worstJump(await draw(stairs, HDR(), { deband: true }));
     check('HDR debands before expanding', smooth < plain * 0.5, `biggest jump between columns: ${plain.toFixed(4)} without the pass, ${smooth.toFixed(4)} with it`);
+    // A dark staircase (8-bit 40 and up, shadows HDR does not brighten) keeps its steps: HDR's
+    // deband is for the bright tones only, so dark detail is not flattened.
+    const dark = await frame(0, Array.from({ length: Math.ceil(W / 24) }, (_, i) => [i * 24, 0, 24, H, 40 + i]));
+    const dPlain = worstJump(await draw(dark, HDR())), dKept = worstJump(await draw(dark, HDR(), { deband: true }));
+    check('HDR leaves the shadows undebanded', dKept > dPlain * 0.9, `biggest jump between columns: ${dPlain.toFixed(5)} without the pass, ${dKept.toFixed(5)} with it`);
+  }
+  // hdr gamma: a dark grey is read as sRGB (0), or as a pure power 2.2 / 2.4, darker; white stays white.
+  {
+    const g = 64 / 255, img = await frame(64, [[0, 0, 24, 24, 255]]);
+    const res = [];
+    let ok = true;
+    for (const [gamma, want] of [[0, lin(g)], [2.2, g ** 2.2], [2.4, g ** 2.4]]) {
+      const o = await draw(img, HDR({ hdrPeak: 1.1, hdrGamma: gamma }));
+      // Averaged over a patch: the 8-bit dither moves single pixels by half a code value.
+      let got = 0;
+      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) got += at(o, (W >> 1) + x, (H >> 1) + y) / 256;
+      const white = at(o, 4, 4);
+      ok &&= Math.abs(got / want - 1) < 0.03 && white > 0.99;
+      res.push(`${gamma || 'sRGB'}: ${got.toFixed(4)} (want ${want.toFixed(4)}), white ${white.toFixed(3)}`);
+    }
+    check('hdr gamma: shadows read with the chosen gamma, white kept', ok, res.join('; '));
   }
   // The full chain at 2x with HDR and colors builds, draws, and keeps the page canvas sized to the output.
   {

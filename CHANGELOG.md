@@ -21,9 +21,13 @@
   far down the tones it goes; "hdr colour" (off by default) makes vivid
   colours more vivid, out into the wider colours HDR screens show, with skin
   and greys left alone. "measure screen" finds how bright the screen goes, so
-  highlights ease into its maximum instead of clipping. While HDR is on the
-  picture is always debanded first (at least mpv's default strength), since
-  brightening a sky makes its 8-bit steps taller. The method is ported from
+  highlights ease into its maximum instead of clipping. "hdr gamma" sets how
+  dark the shadows are: 2.2 (the default) keeps anime's blacks black, where
+  Windows' own sRGB curve for SDR in HDR mode lifts them toward grey; 2.4 is
+  darker still, sRGB is as Windows shows it. While HDR is on, its bright
+  tones are always debanded first (at least mpv's default strength), since
+  brightening a sky makes its 8-bit steps taller; the shadows, which it does
+  not brighten, keep their fine detail. The method is ported from
   Headroom HDR (MIT), with one of its open issues fixed: on a 4K or bigger
   picture (an upscaled one often is) small highlights are now counted
   wherever they sit. Kept outside the profiles, so picking a profile keeps

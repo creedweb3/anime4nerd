@@ -213,6 +213,7 @@ function showValues(v: ColorValues) {
 
 function showHdr() {
   for (const k of HDR_KEYS) hdrSliders[k].set(cur.hdr[k], false);
+  for (const b of document.querySelectorAll<HTMLElement>('#hdr-gamma [data-g]')) b.setAttribute('aria-checked', String(Number(b.dataset.g) === cur.hdr.hdrGamma));
   paintHdrNote();
 }
 
@@ -706,6 +707,9 @@ export function initColorTab(): void {
   for (const k of HDR_KEYS) {
     hdrSliders[k] = makeSlider(k, (key, v) => { persist({ hdr: { ...cur.hdr, [key]: v } }, true); paintHdrNote(); });
     hdrList.append(hdrSliders[k].el);
+  }
+  for (const b of document.querySelectorAll<HTMLElement>('#hdr-gamma [data-g]')) {
+    b.addEventListener('click', () => { persist({ hdr: { ...cur.hdr, hdrGamma: Number(b.dataset.g) } }); showHdr(); });
   }
   matchMedia('(dynamic-range: high)').addEventListener('change', paintHdrNote);
   byQ<HTMLElement>('#hdr-cal').addEventListener('click', () => { void chrome.tabs.create({ url: chrome.runtime.getURL('calibrate.html') }); });
