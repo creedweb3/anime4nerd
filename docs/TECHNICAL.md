@@ -79,8 +79,8 @@ The Firefox build uses the same sources with a Firefox manifest
 (`firefoxManifest()` in `build.mjs`): `background.scripts` instead of a service
 worker, the add-on id `anime4nerd@creedweb3.github.io`, desktop Firefox 140+
 (not Firefox for Android), and `data_collection_permissions: none`. `pack` and
-`pack:firefox` write the zip with Windows' own `tar.exe` on Windows and with
-`zip` on Linux and macOS.
+`pack:firefox` write the zip with Windows' own `tar.exe` on Windows, and with
+`zip` on Linux and macOS (or bsdtar when `zip` isn't installed).
 
 ## Presets
 
