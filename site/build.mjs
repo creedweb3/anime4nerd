@@ -66,6 +66,9 @@ function seoHead(src, path) {
 `;
   const author = { '@type': 'Person', name: 'creed', url: 'https://github.com/creedweb3' };
   if (path === '/') {
+    // Google Search Console ownership of https://anime4nerd.com/ (the Chrome Web Store's verified
+    // "official URL" badge depends on it). Keep it: removing it un-verifies the site.
+    head += '<meta name="google-site-verification" content="UoJKg5qaFxSRFztXfmVa343el_cOCTDKSxqoRhRdjBI">\n';
     // The FAQ on the page, word for word, so answer engines quote what visitors read.
     const faq = [...src.matchAll(/<details name="faq"[^>]*><summary>([\s\S]*?)<\/summary><p>([\s\S]*?)<\/p><\/details>/g)]
       .map((m) => ({ '@type': 'Question', name: text(m[1]), acceptedAnswer: { '@type': 'Answer', text: text(m[2]) } }));
