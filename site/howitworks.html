@@ -68,9 +68,11 @@
       <a class="chip" href="#reuse"><b>04</b>only what changed</a>
       <a class="chip" href="#cap"><b>05</b>gpu-load cap</a>
       <a class="chip" href="#color"><b>06</b>colour grading</a>
-      <a class="chip" href="#manga"><b>07</b>manga mode</a>
-      <a class="chip" href="#meter"><b>08</b>the numbers</a>
-      <a class="chip" href="#limits"><b>09</b>limits</a>
+      <a class="chip" href="#hdr"><b>07</b>hdr output</a>
+      <a class="chip" href="#fit"><b>08</b>screen fit</a>
+      <a class="chip" href="#manga"><b>09</b>manga mode</a>
+      <a class="chip" href="#meter"><b>10</b>the numbers</a>
+      <a class="chip" href="#limits"><b>11</b>limits</a>
     </nav>
   </section>
 
@@ -209,9 +211,49 @@ V' = S·(V cos h − U sin h)</code>
     </div>
   </section>
 
+  <section class="sec doc" id="hdr">
+    <div class="rail">
+      <div class="phead"><span>07 · hdr output · chrome</span></div>
+      <h2>Brighter than white.</h2>
+      <p class="intro">New in 1.6.0. On a display with HDR turned on, the upscaled picture's highlights can glow past normal white, the way HDR is mastered.</p>
+    </div>
+    <div class="body">
+      <div class="panel">
+        <h3>Why it is built in</h3>
+        <p>Tools like RTX Video HDR expand a plain video, but they cannot reach a picture an extension draws on a canvas. So the hdr tab in the popup does the same for the upscaled picture. It is in Chrome, Edge and Brave only: the Firefox build leaves it out, and its popup has no hdr tab. Without HDR turned on in the system, the tab says so.</p>
+        <h3>How it works</h3>
+        <p>It looks at the whole picture: small highlights (glints, lamps) get the most, big bright areas (sky, white clothes) less, bright scenes less than dark ones, and shadows, midtones and skin keep their level. The method is ported from Headroom HDR (MIT), with one of its open issues fixed: on a 4K or bigger picture, as an upscaled one often is, small highlights are counted wherever they sit.</p>
+        <h3>The controls</h3>
+        <p><strong>hdr peak</strong> sets how bright the brightest highlights get, in multiples of SDR white; <strong>hdr reach</strong> how far down the tones it goes; <strong>hdr colour</strong> (off by default) makes vivid colours more vivid, out into the wider colours HDR screens show, with skin and greys left alone. <strong>measure screen</strong> finds how bright your screen goes, so highlights ease into its maximum instead of clipping. <strong>hdr gamma</strong> sets how dark the shadows are: 2.2 (the default) keeps anime's blacks black, 2.4 is darker still, sRGB is as Windows shows SDR in HDR mode.</p>
+        <h3>Banding</h3>
+        <p>Brightening a sky makes its 8-bit steps taller, so while HDR is on its bright tones are always debanded first (at least mpv's default strength). The shadows, which it does not brighten, keep their fine detail.</p>
+        <h3>With colours and profiles</h3>
+        <p>HDR depends on the display, not on the look, so it is kept outside the colour profiles: picking a profile keeps it. The colours switch turns it off with the rest.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec doc" id="fit">
+    <div class="rail">
+      <div class="phead"><span>08 · screen fit</span></div>
+      <h2>Fill the screen, or don't.</h2>
+      <p class="intro">New in 1.5.0. For screens shaped unlike the video, such as a 16:9 episode on a 21:9 ultrawide.</p>
+    </div>
+    <div class="body">
+      <div class="panel">
+        <h3>Three choices, in fullscreen</h3>
+        <p><strong>Original</strong> keeps the whole picture with black bars. <strong>Zoom to fill</strong> enlarges it until the bars are gone, cutting off the edges. <strong>Stretch to fill</strong> stretches it to the screen's shape.</p>
+        <h3>Only when it matters</h3>
+        <p>The choice shows up only while the screen and the video differ in shape: as a row in the fullscreen menu (with the two shapes, for example "21:9 screen · 16:9 video") and as a screen tab in the popup. On a 16:9 screen with a 16:9 video, neither appears.</p>
+        <h3>Subtitles</h3>
+        <p>Subtitles the extension redraws stay on the visible part of the picture, so zooming never pushes them off the screen.</p>
+      </div>
+    </div>
+  </section>
+
   <section class="sec doc" id="manga">
     <div class="rail">
-      <div class="phead"><span>07 · manga mode · beta</span></div>
+      <div class="phead"><span>09 · manga mode · beta</span></div>
       <h2>Pages, once.</h2>
       <p class="intro">New in 1.3.0 and still in testing: expect light touch-ups, not miracles.</p>
     </div>
@@ -231,7 +273,7 @@ V' = S·(V cos h − U sin h)</code>
 
   <section class="sec doc" id="meter">
     <div class="rail">
-      <div class="phead"><span>08 · the numbers</span></div>
+      <div class="phead"><span>10 · the numbers</span></div>
       <h2>Measured, not guessed.</h2>
       <p class="intro">The popup's performance card reads the GPU's own clock, live.</p>
     </div>
@@ -257,7 +299,7 @@ V' = S·(V cos h − U sin h)</code>
 
   <section class="sec doc" id="limits">
     <div class="rail">
-      <div class="phead"><span>09 · limits</span></div>
+      <div class="phead"><span>11 · limits</span></div>
       <h2>What it can't do.</h2>
     </div>
     <div class="body">

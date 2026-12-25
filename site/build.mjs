@@ -105,7 +105,7 @@ function seoHead(src, path) {
             'HDR output on HDR displays (Chrome)',
             'Colour grading with tone sliders and saved profiles',
             'Manga mode for manga reader pages',
-            'Fullscreen menu and screen fit for ultrawide displays',
+            'Fullscreen menu (presets, upscale, shaders, colour profiles) and screen fit for ultrawide displays',
             'No data collection: the video never leaves the browser',
           ],
         },
@@ -233,7 +233,7 @@ writeFileSync(join(out, 'llms.txt'), `# Anime4Nerd
 Key facts:
 - Upscales 2x to 8x (auto picks 4x when a small video fills a large screen), capped to what the GPU can hold.
 - Six presets: Mode A, B, C and the stronger A+A, B+B, C+A. Optional line darkening and thinning.
-- Shaders: auto (default) runs Anime4K's large VL networks and switches to the lighter M networks when the GPU falls behind; hq and fast are fixed choices.
+- Shaders: auto (default) runs Anime4K's large VL networks and switches to the lighter M networks when the GPU falls behind; hq does the same only when frames drop; fast always runs M.
 - HDR output on HDR displays (Chrome), colour grading with tone sliders and saved profiles, manga mode for reader pages, a fullscreen menu and screen fit for ultrawide screens.
 - Works on most sites whose video allows cross-origin access. DRM-protected video (Netflix, Crunchyroll and other paid services, Widevine) cannot be read by any extension, so it plays normally.
 - Needs Chrome, Brave or Edge 116+, or Firefox 140+, and a GPU with WebGL2. It is not generative AI: it sharpens the existing frames.

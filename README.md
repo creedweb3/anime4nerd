@@ -35,7 +35,7 @@ Switch it on for any web video and every frame is restored and upscaled 2× to 8
 <table>
 <tr>
 <td align="center" width="25%"><b>Private</b><br><sub>No account, no analytics. The video never leaves your machine.</sub></td>
-<td align="center" width="25%"><b>Fullscreen menu</b><br><sub>Change anything without leaving fullscreen, even in embedded players.</sub></td>
+<td align="center" width="25%"><b>Fullscreen menu</b><br><sub>Presets, upscale, shaders, screen fit and color profiles without leaving fullscreen, even in embedded players.</sub></td>
 <td align="center" width="25%"><b>Every browser</b><br><sub>Chrome, Edge, Brave 116+ and Firefox 140+ (desktop).</sub></td>
 <td align="center" width="25%"><b>Open source</b><br><sub>MIT, like the Anime4K shaders it runs.</sub></td>
 </tr>

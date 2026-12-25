@@ -18,7 +18,7 @@ What you get
 • Anti-alias (on by default): when the upscale is bigger than the player, it is shrunk with a proper filter, so thin lines stay smooth instead of shimmering
 • Fullscreen menu: change preset, line effects, upscale factor, shaders, screen fit and color profile without leaving fullscreen, including embedded players and F11
 • Screen fit for ultrawide and other screens shaped unlike the video: keep the black bars (Original), zoom to fill, or stretch to fill; only offered when the shapes differ
-• Shaders: auto (Anime4K's largest VL networks, switching to the lighter M ones when your GPU falls behind), hq, or fast (always M, about a third of the GPU work, nearly the same picture)
+• Shaders: auto (Anime4K's largest VL networks, switching to the lighter M ones when your GPU falls behind), hq (VL, switching only when frames drop), or fast (always M, about a third of the GPU work, nearly the same picture)
 • HDR output on an HDR display: brightens the upscaled picture's highlights past SDR white, with peak, reach and colour controls
 • Works on embedded players too (videos inside iframes are found automatically)
 • Live performance panel: GPU % per frame, ms, output fps, late frames, 2-second graph
