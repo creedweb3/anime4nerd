@@ -320,7 +320,7 @@
         <li><span>Choose <b>Load unpacked</b> and pick the unzipped folder.</span></li>
         <li><span>Play a video, open the extension, and switch the video on.</span></li>
         </ol>
-        <div class="foot"><span class="chip">release 1.5.0</span><span class="chip">mit</span><a class="chip" href="https://github.com/creedweb3/anime4nerd" rel="noopener">source on github →</a></div>
+        <div class="foot"><span class="chip">release 1.6.0</span><span class="chip">mit</span><a class="chip" href="https://github.com/creedweb3/anime4nerd" rel="noopener">source on github →</a></div>
         </div>
         <div class="panel">
         <div class="phead"><span>option c · firefox</span></div>
@@ -339,7 +339,7 @@
         <figure class="scene" aria-hidden="true"><div class="phead"><span><b>only some sites</b></span><span>site access</span></div>
         <div class="stage"><div class="in s6">
         <div class="ext">
-        <div class="hd"><img src="assets/icon.png" alt=""><b>Anime4Nerd</b><small>details · 1.5.0</small></div>
+        <div class="hd"><img src="assets/icon.png" alt=""><b>Anime4Nerd</b><small>details · 1.6.0</small></div>
         <div class="rw"><span>Site access</span><span data-aim="1" class="dd"><span class="v1">On all sites</span><span class="v2">On specific sites</span><span class="opts"><i>When you click it</i><i data-aim="2" class="spec">On specific sites</i><i class="all">On all sites</i></span></span></div>
         <div class="list"><span class="lbl">runs on</span><span class="all-sites">all sites</span><div class="sites"><i class="add">stream.example</i><i>+ add a site</i></div></div>
         </div>
@@ -376,7 +376,16 @@
       <div class="body">
         <div class="timeline">
           <article class="rel latest">
-            <div class="rel-head"><h3>1.5.0</h3><span class="new">latest</span><time class="date" datetime="2026-12-19">19 Dec 2026</time></div>
+            <div class="rel-head"><h3>1.6.0</h3><span class="new">latest</span><time class="date" datetime="2026-12-25">25 Dec 2026</time></div>
+            <ul>
+            <li><strong>Shaders that follow your GPU.</strong> By default ("auto") Anime4K's large VL networks run as before, and a video switches to the medium M ones when your GPU falls behind. The picture barely changes (under 1% of pixels, only along lines) for about a third of the work, so weaker GPUs play smoothly. A new shaders box beside the mode picks auto, hq or fast, also in the fullscreen menu.</li>
+            <li><strong>HDR output (Chrome).</strong> On a display with HDR turned on, a new "hdr" tab makes the upscaled picture's highlights glow past normal white, the way HDR is mastered: glints and lamps get the most, skin and shadows stay put. Peak, reach, colour and gamma are yours to set, and "measure screen" finds how bright your screen goes.</li>
+            <li><strong>Tone sliders.</strong> The color tab has blacks, shadows, highlights and whites, which change one part of the picture's brightness without moving the rest, and its sliders now sit in groups like a photo editor's.</li>
+            <li><strong>Thank you for 1,000 users.</strong> If you had the extension before this update, the popup shows a short note from me once.</li>
+            </ul>
+          </article>
+          <article class="rel">
+            <div class="rel-head"><h3>1.5.0</h3><time class="date" datetime="2026-12-19">19 Dec 2026</time></div>
             <ul>
             <li><strong>Screen fit for ultrawide screens.</strong> When your screen is shaped differently from the video, like a 16:9 episode on a 21:9 monitor, you can now choose how fullscreen fills it: keep the whole picture with black bars (original), zoom until the bars are gone, or stretch it to the screen. Subtitles stay in view. It shows up in the fullscreen menu and as a "screen" tab in the popup, only when the shapes differ.</li>
             <li><strong>Steadier auto upscale.</strong> Auto no longer tries 4× on a GPU that can't hold it and then stutters back down: its estimate of what 4× costs now includes the anti-alias shrink.</li>
@@ -534,7 +543,7 @@
 </main>
 
 <footer class="wrap">
-  <span>anime4nerd · v1.5.0 · mit</span>
+  <span>anime4nerd · v1.6.0 · mit</span>
   <span><a href="#changes">changes</a> · <a href="howitworks">how it works</a> · <a href="report">report a bug</a> · <a href="privacy">privacy</a> · <a href="#credits">credits</a> · <a href="https://github.com/creedweb3/anime4nerd" rel="noopener">github</a></span>
 </footer>
 
@@ -844,7 +853,7 @@
           }
           return true;
         } },
-        // after an update: the pointer rests on the "new v1.5.0" chip and the popup shows its tooltip
+        // after an update: the pointer rests on the "new v1.6.0" chip and the popup shows its tooltip
         { sel: '.s2', from: .56, to: .84, set: function (d, on) {
           var n = d.querySelector('#whatsnew');
           if (!n || n.hidden) return false;
