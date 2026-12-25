@@ -5,6 +5,7 @@ import {
 import { EMPTY_META, MediaMeta, videoLabel } from './media-meta';
 import { WHATS_NEW_URL, clearWhatsNew, pendingWhatsNew } from './whats-new';
 import { REVIEW_URL, RateAction, cardFor, loadRate, pendingLevel } from './rate-prompt';
+import { showThanks } from './popup-thanks';
 import { MANGA_PROTOCOL, loadMangaSites, onMangaSitesChanged, setMangaSites } from './manga-sites';
 import type { MangaStatus } from './manga';
 import type { MangaMeta } from './manga-meta';
@@ -1309,6 +1310,7 @@ function initPrompt() {
   initScreenTab();
   void showWhatsNew();
   void showRateCard();
+  void showThanks();
   initMangaCard(tab?.url);
   initPrompt();
   initAccess();

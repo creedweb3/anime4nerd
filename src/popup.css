@@ -233,15 +233,24 @@ body:has(.chip.mode > [aria-expanded="true"]) .bar > :not(:has(> [aria-expanded=
   background: linear-gradient(135deg, rgba(227, 197, 138, 0.14), transparent 60%) var(--panel);
 }
 .rate-top { color: var(--faint); font-size: 10px; }
-.rate-badge {
+/*
+ * Small caps badge, text centered both ways. Letter spacing also follows the last letter, so the
+ * right padding gives that much back. Capitals sit high in their line box (it keeps room for
+ * descenders): text-box trims the box to the capitals; without it (Firefox) the padding does.
+ */
+.rate-badge, .thanks-badge {
+  display: inline-block;
   margin-left: 6px;
-  padding: 0 5px;
+  padding: 3px calc(5px - 0.14em) 1px 5px;
   border: 1px solid var(--line2);
   color: var(--faint);
   font-size: 9px;
+  line-height: 1;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  vertical-align: 1px;
+}
+@supports (text-box: trim-both cap alphabetic) {
+  .rate-badge, .thanks-badge { padding-bottom: 3px; text-box: trim-both cap alphabetic; }
 }
 .rate-card.lv2 .rate-badge, .rate-card.lv3 .rate-badge, .rate-card.lv4 .rate-badge { color: var(--accent); border-color: var(--accent); }
 .rate-big { color: var(--accent); font-size: 22px; font-weight: 700; line-height: 1.1; }
@@ -283,6 +292,83 @@ body:has(.chip.mode > [aria-expanded="true"]) .bar > :not(:has(> [aria-expanded=
   font-size: 12px;
   line-height: 1;
   cursor: pointer;
+}
+
+/*
+ * 1k-users note (thanks-note.ts, popup-thanks.ts): a layer over the whole popup. The ASCII intro
+ * draws on the canvas; then .thanks-shown fades the card in, its parts one after another.
+ */
+body.thanks-open { min-height: 560px; }
+.thanks-ov {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 10px;
+  overflow: hidden;
+  background: rgba(11, 11, 11, 0.95);
+  animation: thanks-dim 0.35s ease-out;
+  transition: top 0.3s ease-out;
+}
+@keyframes thanks-dim { from { background: rgba(11, 11, 11, 0); } }
+.thanks-ov.out { opacity: 0; transition: opacity 0.2s ease-in; }
+.thanks-ascii { position: absolute; inset: 0; width: 100%; height: 100%; }
+.thanks:focus { outline: none; } /* focused when it opens, so Tab starts inside it; no ring for that */
+.thanks {
+  position: relative;
+  padding: 14px 16px 14px;
+  border: 1px solid rgba(var(--g), 0.5);
+  background: linear-gradient(135deg, rgba(var(--g), 0.12), transparent 60%) var(--panel);
+  opacity: 0;
+  transform: translateY(16px);
+}
+.thanks > *, .thanks-body p { opacity: 0; transform: translateY(4px); }
+.thanks-shown .thanks { opacity: 1; transform: none; transition: opacity 0.4s ease-out, transform 0.4s ease-out; }
+.thanks-shown .thanks > *, .thanks-shown .thanks-body p { opacity: 1; transform: none; transition: opacity 0.3s ease-out, transform 0.3s ease-out; }
+.thanks-shown .thanks-body { transition: none; }
+.thanks-top { display: flex; align-items: center; min-height: 20px; padding-right: 26px; color: var(--faint); font-size: 11px; }
+.thanks-badge { color: rgb(var(--g)); border-color: rgb(var(--g)); }
+.thanks-x {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--line2);
+  background: var(--panel);
+  color: var(--dim);
+  font: inherit;
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+}
+.thanks-x:hover, .thanks-x:focus-visible { color: var(--on); border-color: var(--dim); }
+.thanks-title { margin: 10px 0 12px; color: var(--on); font-size: 14px; font-weight: 700; line-height: 1.35; }
+.thanks-body p { margin: 0 0 8px; font-size: 12px; line-height: 1.5; }
+.thanks-body b { color: var(--on); }
+.thanks-sign { margin-top: 2px; color: var(--dim); font-size: 11px; }
+.thanks-row { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+.thanks-go {
+  padding: 6px 14px;
+  border: 1px solid rgb(var(--g));
+  background: rgb(var(--g));
+  color: #0b0b0b;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.thanks-go:hover, .thanks-go:focus-visible { filter: brightness(1.1); }
+.thanks-row .rate-done { padding: 6px 14px; font-size: 12px; line-height: 1.5; } /* same box as the review button */
+@media (prefers-reduced-motion: reduce) {
+  .thanks-ov, .thanks-shown .thanks, .thanks-shown .thanks > *, .thanks-shown .thanks-body p { animation: none; transition: none !important; }
 }
 
 /* panels ------------------------------------------------------------------- */
