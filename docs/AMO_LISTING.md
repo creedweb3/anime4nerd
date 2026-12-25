@@ -89,10 +89,10 @@ npm run pack:firefox
 tree with `autocrlf=true` has CRLF in copied text files such as `THIRD_PARTY_NOTICES.md`, which
 would make that file differ from a reviewer's build.
 
-**Notes to reviewer (paste into the AMO field; AMO allows at most 3000 characters):**
+**Notes to reviewer (paste into the AMO field; AMO allows at most 3000 characters and counts each line break as 2):**
 
 ```text
-Anime4Nerd 1.6.1 runs bloc97's Anime4K shaders (MIT, unchanged) over web <video> and manga reader page images with WebGL2. No remote code, no analytics, no accounts. Source attached; also https://github.com/creedweb3/anime4nerd. Full notes: docs/AMO_LISTING.md.
+Anime4Nerd 1.6.1 runs bloc97's Anime4K shaders (MIT, unchanged) over web <video> and manga reader page images with WebGL2. No remote code, no analytics, no accounts. Source attached; also https://github.com/creedweb3/anime4nerd.
 
 BUILD (Node 24, npm 11; any OS)
   npm ci
@@ -103,15 +103,15 @@ esbuild bundles and minifies src/*.ts; .glsl shaders are bundled as text into gp
 
 NEW IN 1.6.1: only the website address (pages.dev -> anime4nerd.com, src/site-links.ts).
 NEW IN 1.6.0 (no new permissions, no new network requests)
-- Shaders setting (synced shaders: auto | hq | fast, src/settings.ts) picks Anime4K's VL or M networks; auto and hq switch to M when frames drop (src/content.ts). One more Anime4K .glsl (Upscale_Denoise_CNN_x2_M), unchanged like the others.
+- Shaders setting (auto | hq | fast, src/settings.ts) picks Anime4K's VL or M networks; auto and hq switch to M when frames drop. One more unchanged Anime4K .glsl (Upscale_Denoise_CNN_x2_M).
 - Tone sliders in the color tab (math in src/color.ts).
-- A one-time thank-you note in the popup: one storage.local key (src/thanks-note.ts), drawn with DOM calls and a canvas (src/popup-thanks.ts), no innerHTML.
+- One-time thank-you note in the popup: one storage.local key (src/thanks-note.ts), drawn with DOM calls and a canvas, no innerHTML.
 - HDR output is Chrome-only; the Firefox build never starts it (__FIREFOX__, src/hdr-support.ts).
 Validator warning "dom.openOrClosedShadowRoot is not supported": a Chromium-only fallback. Firefox takes element.openOrClosedShadowRoot first, so that call never runs in Firefox.
 
 INNERHTML (the validator's 5 warnings)
 - popup.js video card (src/popup.ts): constant template, no interpolation; page text is set later with textContent.
-- popup.js color tab (src/popup-color.ts): slider rows and the profile menu are built as strings. The only non-constant text is the user's own profile names/ids, always passed through esc() (escapes & < > "). Everything else is a fixed key, a number or a constant SVG.
+- popup.js color tab (src/popup-color.ts): slider rows and profile menu built as strings; the only non-constant text is the user's own profile names, always passed through esc(). The rest is fixed keys, numbers or constant SVG.
 - content.js (src/fullscreen-color.ts): a fixed SVG icon.
 No string from a web page reaches innerHTML.
 
@@ -122,7 +122,7 @@ Their optional forms send only what the user types (and attached screenshots) on
 
 PERMISSIONS
 - storage: settings, per-site on/off, color profiles, local usage counts for a "rate it" card. Never sent.
-- scripting: injects content scripts into already-open tabs on install/update and after a site-access grant; the popup runs an empty function in the current tab's frames to learn their ids.
+- scripting: injects content scripts into already-open tabs on install/update and after a site-access grant; the popup runs an empty function in the tab's frames to learn their ids.
 - webNavigation: getAllFrames (players live in iframes); onCommitted for the address check.
 - <all_urls>: players and readers are embedded from any domain; nothing runs beyond finding videos until the user switches one on.
 
