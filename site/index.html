@@ -588,25 +588,31 @@
   // the box takes it, and shrinks the popup to fit a narrow screen.
   (function () {
     var boxes = [].slice.call(document.querySelectorAll('.popbox'));
-    var fit = function (box) {
-      var w = Number(box.dataset.w || 380), h = Number(box.dataset.h || 560);
+    // Measure every box before writing any, so the browser lays out once instead of once per box.
+    var room = function (box) {
       var p = box.parentElement, cs = getComputedStyle(p);
-      var room = p.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2; // 2: the box's border
-      box.style.setProperty('--w', w + 'px');
-      box.style.setProperty('--h', h + 'px');
-      box.style.setProperty('--k', String(Math.min(1, room / w)));
-      box.dispatchEvent(new Event('popsize'));
+      return p.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2; // 2: the box's border
+    };
+    var fitAll = function (list) {
+      var rooms = list.map(room);
+      list.forEach(function (box, i) {
+        var w = Number(box.dataset.w || 380), h = Number(box.dataset.h || 560);
+        box.style.setProperty('--w', w + 'px');
+        box.style.setProperty('--h', h + 'px');
+        box.style.setProperty('--k', String(Math.min(1, rooms[i] / w)));
+      });
+      list.forEach(function (box) { box.dispatchEvent(new Event('popsize')); });
     };
     window.addEventListener('message', function (e) {
       if (e.origin !== location.origin || !e.data) return;
       boxes.forEach(function (box) {
         if (e.source !== box.querySelector('iframe').contentWindow) return;
-        if (e.data.type === 'size') { box.dataset.w = e.data.w; box.dataset.h = e.data.h; fit(box); }
+        if (e.data.type === 'size') { box.dataset.w = e.data.w; box.dataset.h = e.data.h; fitAll([box]); }
         if (e.data.type === 'color') box.dispatchEvent(new CustomEvent('popcolor', { detail: e.data }));
       });
     });
-    window.addEventListener('resize', function () { boxes.forEach(fit); });
-    boxes.forEach(fit);
+    window.addEventListener('resize', function () { fitAll(boxes); });
+    fitAll(boxes);
   })();
 
   // Hero: labels beside the popup bracket its parts (only those on screen in the current tab);
@@ -824,15 +830,18 @@
     var scenes = document.querySelectorAll('.scene');
     // Each cursor aims its tip at the centre of the parts marked data-aim (layout position, so
     // the parts' own animated transforms don't skew it). 2.5, 1.6 is the tip of the 18px pointer.
+    // aim measures only; the caller writes, so a batch of scenes is laid out once.
     var aim = function (inner) {
-      inner.querySelectorAll('[data-aim]').forEach(function (t) {
+      return [].map.call(inner.querySelectorAll('[data-aim]'), function (t) {
         var x = t.offsetWidth / 2, y = t.offsetHeight / 2;
         // offsets are measured inside each parent's border, so add the borders of the parents in between
         for (var el = t; el && el !== inner; el = el.offsetParent) { x += el.offsetLeft; y += el.offsetTop; if (el.offsetParent && el.offsetParent !== inner) { x += el.offsetParent.clientLeft; y += el.offsetParent.clientTop; } }
-        inner.style.setProperty('--a' + t.dataset.aim, 'translate(' + (x - 2.5) + 'px, ' + (y - 1.6) + 'px)');
+        return ['--a' + t.dataset.aim, 'translate(' + (x - 2.5) + 'px, ' + (y - 1.6) + 'px)'];
       });
     };
-    scenes.forEach(function (s) { aim(s.querySelector('.in')); });
+    var write = function (inner, props) { props.forEach(function (p) { inner.style.setProperty(p[0], p[1]); }); };
+    var inners = [].map.call(scenes, function (s) { return s.querySelector('.in'); });
+    inners.map(aim).forEach(function (props, i) { write(inners[i], props); });
     // A target inside a scene's real popup (data-at): once the frame has drawn it, put the marker over
     // it (the frame is shrunk by the box's --k) and aim again.
     document.querySelectorAll('.scene [data-at]').forEach(function (t) {
@@ -845,11 +854,11 @@
         var k = parseFloat(getComputedStyle(t.parentElement).getPropertyValue('--k')) || 1;
         t.style.left = r.left * k + 'px'; t.style.top = r.top * k + 'px';
         t.style.width = r.width * k + 'px'; t.style.height = r.height * k + 'px';
-        aim(t.closest('.in'));
+        var inner = t.closest('.in'); write(inner, aim(inner));
       };
       f.addEventListener('load', put);
     });
-    if (document.fonts) document.fonts.ready.then(function () { scenes.forEach(function (s) { aim(s.querySelector('.in')); }); });
+    if (document.fonts) document.fonts.ready.then(function () { inners.map(aim).forEach(function (props, i) { write(inners[i], props); }); });
     // Scenes with the real popup: the popup itself reacts when the pointer gets there. From..to is the
     // part of the pointer's loop in which the reaction shows; the loop position is read from the
     // pointer's own animation, so the two stay in step when a scene pauses off screen.
@@ -895,7 +904,11 @@
         }, 100);
       });
     })();
-    var fit = function () { scenes.forEach(function (s) { var st = s.querySelector('.stage'); st.firstElementChild.style.setProperty('--s', String(st.clientWidth / 380)); }); };
+    var fit = function () {
+      var stages = [].map.call(scenes, function (s) { return s.querySelector('.stage'); });
+      var widths = stages.map(function (st) { return st.clientWidth; }); // measure all, then write
+      stages.forEach(function (st, i) { st.firstElementChild.style.setProperty('--s', String(widths[i] / 380)); });
+    };
     var io = new IntersectionObserver(function (entries) { entries.forEach(function (e) { e.target.classList.toggle('run', e.isIntersecting); }); });
     scenes.forEach(function (s) { io.observe(s); });
     window.addEventListener('resize', fit); fit();
