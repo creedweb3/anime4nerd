@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.6.0 (2026-12-25)
 
 ### Changed
 - The shaders now follow the GPU. By default ("auto") Anime4K's large VL

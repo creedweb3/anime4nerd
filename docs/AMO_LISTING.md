@@ -25,11 +25,12 @@ What you get
 • Anti-alias (on by default): when the upscale is bigger than the player, it is shrunk with a proper filter, so thin lines stay smooth instead of shimmering
 • Fullscreen menu: change preset, line effects and upscale factor without leaving fullscreen, including embedded players and F11
 • Screen fit for ultrawide and other screens shaped unlike the video: keep the black bars (Original), zoom to fill, or stretch to fill; only offered when the shapes differ
+• Shaders: auto (Anime4K's largest VL networks, switching to the lighter M ones when your GPU falls behind), hq, or fast (always M, about a third of the GPU work, nearly the same picture)
 • Works on embedded players too (videos inside iframes are found automatically)
 • Live performance panel: output frame rate and output size, and whether it keeps up with the video
 • Per-site switch that is remembered, so the next episode is already upscaled
 • Manga mode: upscales the pages of manga readers once per chapter (Alt+M shows the originals)
-• Color controls: brightness, contrast, saturation, temperature and more, with ready-made looks and saved profiles
+• Color controls: brightness, contrast, saturation, temperature, tone (blacks, shadows, highlights, whites) and more, with ready-made looks and saved profiles
 • Settings sync between your own browsers through Firefox Sync, if you use it
 • Something wrong? The bug icon in the popup opens a short report form with your version filled in; replies come back on the website, no account needed
 
@@ -91,7 +92,7 @@ would make that file differ from a reviewer's build.
 **Notes to reviewer (paste into the AMO field; AMO allows at most 3000 characters):**
 
 ```text
-Anime4Nerd 1.5.0 runs bloc97's Anime4K shaders (MIT, unchanged) over web <video> and manga reader page images with WebGL2. No remote code, no analytics, no accounts. Source attached; also https://github.com/creedweb3/anime4nerd. Full reviewer notes: docs/AMO_LISTING.md in the source archive.
+Anime4Nerd 1.6.0 runs bloc97's Anime4K shaders (MIT, unchanged) over web <video> and manga reader page images with WebGL2. No remote code, no analytics, no accounts. Source attached; also https://github.com/creedweb3/anime4nerd. Full reviewer notes: docs/AMO_LISTING.md in the source archive.
 
 BUILD (Node 24, npm 11; any OS)
   npm ci
@@ -100,9 +101,11 @@ Output is dist-firefox/, identical file for file to the uploaded zip:
   unzip "Anime4Nerd firefox.zip" -d uploaded && diff -r uploaded dist-firefox
 esbuild bundles and minifies src/*.ts; .glsl shaders are bundled as text into gpu.js. Firefox manifest changes are in firefoxManifest() in build.mjs.
 
-NEW IN 1.5.0 (no new permissions, no new network requests)
-- Screen fit: one more synced setting (screenFit: original | zoom | stretch, src/settings.ts). For the fullscreen video only, the WebGL canvas is laid out as CSS object-fit cover or fill and trimmed with clip-path (src/content.ts). Offered only when the screen's shape differs from the video's: a row in the fullscreen menu (src/fullscreen-menu.ts) and a "screen" tab in the popup (src/popup-screen.ts, built with DOM calls, no innerHTML).
-- The GPU-load estimate counts the anti-aliased shrink (chainCost, src/chain.ts). Math only.
+NEW IN 1.6.0 (no new permissions, no new network requests)
+- Shaders setting (synced shaders: auto | hq | fast, src/settings.ts) picks Anime4K's VL or M networks; auto and hq switch to M when frames drop (src/content.ts). One more Anime4K .glsl (Upscale_Denoise_CNN_x2_M), unchanged like the others.
+- Tone sliders in the color tab (math in src/color.ts).
+- A one-time thank-you note in the popup: one storage.local key (src/thanks-note.ts), drawn with DOM calls and a canvas (src/popup-thanks.ts), no innerHTML.
+- HDR output is Chrome-only; the Firefox build never starts it (__FIREFOX__, src/hdr-support.ts).
 Validator warning "dom.openOrClosedShadowRoot is not supported": a Chromium-only fallback. Firefox takes element.openOrClosedShadowRoot first, so that call never runs in Firefox.
 
 INNERHTML (the validator's 5 warnings)
