@@ -12,7 +12,7 @@ Real-time 2x–8x Anime4K upscaling for any web video. Runs the original bloc97 
 
 **Categories:** Photos, Music & Videos
 
-**Tags:** video (AMO picks tags from a fixed list; "video" is the one that fits. Add "youtube" only if it is wanted, the extension is not YouTube-specific.)
+**Tags:** streaming (AMO picks tags from a fixed list with no "video" tag; "streaming" is the one that fits. Add "youtube" only if it is wanted, the extension is not YouTube-specific.)
 
 **Description:**
 
