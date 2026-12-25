@@ -59,6 +59,8 @@ at the top of `shots.html`); the earlier presets, performance and fullscreen ima
 
 **Promo tile 440×280:** `docs/store/anime4nerd-promo-440x280.png`, from `shots.html?s=promo-diag`: the same Bleach frame with a diagonal before/after split and a zoom-in box on each side.
 
+**Marquee promo tile 1400×560:** `docs/store/anime4nerd-marquee-1400x560.png`, from `shots.html?s=promo-marquee` (render at 1400×560): name, headline and four features on the left, the same Bleach frame split before/after on the right. Chrome shows it when the store features the extension.
+
 ## Store fields
 
 - Privacy policy URL: https://anime4nerd.com/privacy

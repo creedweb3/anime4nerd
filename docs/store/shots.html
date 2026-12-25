@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Anime4Nerd store screenshots</title>
-<!-- Source for the 1280x800 Chrome Web Store screenshots. ?s=hero|manga|color|privacy|fullscreen|promo|promo-panel picks the slide;
+<!-- Source for the 1280x800 Chrome Web Store screenshots. ?s=hero|manga|color|privacy|fullscreen|promo|promo-panel|promo-marquee picks the slide;
      &b=firefox renders the Firefox (AMO) variant.
      hero, manga and color show the REAL popup (test/popup-live.html?store=1, which needs dist/popup.js:
      npm run build), so serve the repo root over http (launch config a4k-root, port 4182) and capture
@@ -115,6 +115,22 @@
   #promo-diag .cmp .line { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 0 4px rgba(0, 0, 0, .7)); }
   #promo-diag .cmp .tag.l { left: 12px; right: auto; }
   #promo-diag .cmp .tag.r { right: 12px; left: auto; }
+  /* 1400x560 marquee promo tile (?s=promo-marquee, render at 1400x560): text on the left, the split frame on the right */
+  html.promo.marquee, html.promo.marquee body { width: 1400px; height: 560px; }
+  #promo-marquee .cmp { right: 0; top: 0; width: 760px; height: 560px; border-left: 1px solid var(--line2); }
+  #promo-marquee .cmp .tag { top: 22px; padding: 6px 12px; font-size: 15px; }
+  #promo-marquee .cmp .tag.l { right: calc(50% + 18px); }
+  #promo-marquee .cmp .tag.r { left: calc(50% + 18px); }
+  #promo-marquee .cmp .bar { width: 3px; left: calc(50% - 1.5px); }
+  #promo-marquee .knob { width: 46px; height: 46px; margin: -23px 0 0 -23px; }
+  #promo-marquee .knob svg { width: 22px; height: 22px; }
+  #promo-marquee .logo { left: 64px; top: 58px; gap: 16px; font-size: 24px; }
+  #promo-marquee .logo img { width: 58px; height: 58px; padding: 8px; border-radius: 12px; }
+  #promo-marquee h1 { position: absolute; left: 64px; top: 158px; margin: 0; font-size: 56px; line-height: 1.08; letter-spacing: -.02em; }
+  #promo-marquee ul { position: absolute; left: 64px; top: 330px; margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: auto auto; gap: 12px 34px;
+    font-size: 18px; font-weight: 600; color: var(--fg); }
+  #promo-marquee li::before { content: "▸"; color: var(--ok); margin-right: 10px; }
+  #promo-marquee .sub { position: absolute; left: 64px; bottom: 50px; color: var(--dim); font-size: 13px; line-height: 1.9; letter-spacing: .16em; text-transform: uppercase; }
   /* zoom-in boxes: the same spot of the frame, magnified, before on the left and after on the right */
   .loupe { position: absolute; top: 44px; width: 80px; height: 80px; overflow: hidden; background: #000; border: 2px solid #e4e4e4;
     box-shadow: 0 6px 18px rgba(0, 0, 0, .65); z-index: 1; }
@@ -269,6 +285,14 @@
   <div class="sub">original shaders<br>on your gpu</div>
 </section>
 
+<section class="slide promo-slide" id="promo-marquee">
+  <div class="logo"><img src="../../icons/128.png" alt="">Anime4Nerd</div>
+  <h1>2×–8× <em>Anime4K</em>,<br>in your browser.</h1>
+  <ul><li>Any web video, live</li><li>Manga readers too</li><li>Thin &amp; darken lines</li><li>Runs on your GPU</li></ul>
+  <div class="sub">free · open source · private<br>chrome · edge · brave · firefox</div>
+  <div class="cmp" data-fy="34"><img data-k="after" alt=""><div class="b"><img data-k="before" alt=""></div><span class="tag l">480p</span><span class="tag r">Anime4Nerd</span><i class="bar"></i><b class="knob"><svg width="14" height="10" viewBox="0 0 14 10"><path d="M5 1 1 5l4 4M9 1l4 4-4 4" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></b></div>
+</section>
+
 <section class="slide promo-slide" id="promo-panel">
   <div class="logo"><img src="../../icons/128.png" alt="">Anime4Nerd</div>
   <h1>2×–8× <em>Anime4K</em>,<br>in your<br>browser.</h1>
@@ -331,6 +355,7 @@
   if (s.indexOf('promo') === 0) {
     // Crop both full-size frames the same way: cover the box, zoom, keep the focal point centered.
     document.documentElement.classList.add('promo');
+    if (s === 'promo-marquee') document.documentElement.classList.add('marquee');
     var fx = Number(q.get('fx') || 50) / 100, zq = Number(q.get('z') || 1);
     var src = { before: q.get('before') || 'promo-before.png', after: q.get('after') || 'promo-after.png' };
     var imgs = [].slice.call(document.querySelectorAll('#' + s + ' .cmp img[data-k]'));
