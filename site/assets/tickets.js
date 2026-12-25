@@ -127,6 +127,20 @@
     chip();
   };
 
+  // Arriving from the old address (anime4nerd.pages.dev): its forwarding page hands over the codes
+  // that browser held there, in the fragment (#a4n-move=<codes>|<original fragment>), which no
+  // server sees. Add the ones missing here, then take the fragment off the address.
+  var MOVE = '#a4n-move=';
+  if (location.hash.indexOf(MOVE) === 0) {
+    var parts = location.hash.slice(MOVE.length).split('|');
+    var have = read();
+    var extra = parts[0].split(',').filter(function (c) { return CODE.test(c) && have.indexOf(c) < 0; });
+    if (extra.length) write(have.concat(extra));
+    var rest = parts.slice(1).join('|');
+    history.replaceState(null, '', location.pathname + location.search + (rest ? '#' + rest : ''));
+    try { var target = rest && document.getElementById(decodeURIComponent(rest)); if (target) target.scrollIntoView(); } catch (e) { /* not an id */ }
+  }
+
   window.a4nTickets = { list: read, add: add, remove: remove, box: box, refresh: refresh, fetchAll: fetchAll, CODE: CODE };
   chip();
 })();
