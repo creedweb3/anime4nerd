@@ -128,7 +128,7 @@ function lastChanged(page) {
 // the top-bar count (connect-src 'self').
 const TURNSTILE = 'https://challenges.cloudflare.com';
 const FORMS = {
-  '/uninstalled': { img: '' },
+  '/uninstalled': { img: ' blob:' },
   '/report': { img: ' blob:' },
   '/tickets': { img: ' blob:' },
 };

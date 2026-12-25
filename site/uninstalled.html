@@ -119,10 +119,13 @@
           <div class="tips" id="tips" aria-live="polite"></div>
           <label class="step" for="note"><i>02</i><b>Anything else?</b><span><span id="n">0</span> / 500 · optional</span></label>
           <textarea id="note" maxlength="500" placeholder="Which site, what went wrong, what you'd want instead…"></textarea>
+          <div class="step"><i>03</i><b>Screenshots</b><span>optional · up to 3</span></div>
+          <label class="drop" id="drop"><input type="file" id="shots" accept="image/png,image/jpeg,image/webp" multiple><b>+ add screenshots</b><small>or drop images here · png, jpg, webp · crop out anything private</small></label>
+          <div class="thumbs" id="thumbs"></div>
           <div id="ts" class="ts" data-sitekey="__TURNSTILE_SITEKEY__" data-action="uninstall"></div>
           <div class="send">
             <button class="btn primary" type="submit" id="go" disabled>send feedback</button>
-            <small>Sends only your answers and the version you had.</small>
+            <small>Sends only your answers, any screenshots you add, and the version you had.</small>
           </div>
           <p class="err" id="err" hidden>Couldn't send right now. Please try again in a moment.</p>
         </form>
@@ -146,6 +149,7 @@
   <span><a href="./#changes">changes</a> · <a href="report">report a bug</a> · <a href="privacy">privacy</a> · <a href="https://github.com/creedweb3/anime4nerd" rel="noopener">github</a></span>
 </footer>
 
+<script src="assets/shots.js"></script>
 <script>
   (function () {
     // Each tip is [bold lead, rest], rendered as text nodes.
@@ -181,6 +185,8 @@
     });
     note.addEventListener('input', function () { document.getElementById('n').textContent = note.value.length; update(); });
     var err = document.getElementById('err');
+    // Screenshots: up to 3 images, shown as thumbnails; none is sent until "send" (assets/shots.js).
+    var picker = window.a4nShots({ input: document.getElementById('shots'), drop: document.getElementById('drop'), thumbs: document.getElementById('thumbs'), err: err, busy: function () { return sending; } });
     document.getElementById('form').addEventListener('submit', function (e) {
       e.preventDefault();
       if (sending || go.disabled) return;
@@ -188,11 +194,11 @@
       err.hidden = true;
       go.disabled = true;
       go.textContent = 'sending…';
-      window.a4nSend({
-        kind: 'uninstall',
-        reasons: Object.keys(picked).filter(function (k) { return picked[k]; }),
-        note: note.value,
-        v: window.a4nEnv.v,
+      // What is sent is what was on screen when send was pressed.
+      var reasons = Object.keys(picked).filter(function (k) { return picked[k]; });
+      var text = note.value;
+      picker.encodeAll().then(function (shots) {
+        return window.a4nSend({ kind: 'uninstall', reasons: reasons, note: text, v: window.a4nEnv.v, shots: shots });
       }).then(function (res) {
         document.getElementById('page').classList.add('sent');
         // The ticket: saved in this browser, and shown with its link and code.
@@ -202,6 +208,8 @@
         }
       }, function (x) {
         sending = false;
+        // The server refused a screenshot: drop them all so the text can still be sent.
+        if (x.message === 'bad_shot') picker.clear();
         window.a4nError(x, err);
         go.textContent = 'send feedback';
         update();
