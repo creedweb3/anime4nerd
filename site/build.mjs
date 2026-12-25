@@ -12,6 +12,11 @@ const out = join(here, 'public');
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'assets'), join(out, 'assets'), { recursive: true });
+// Cache-busting: each page links its stylesheets and scripts with a fingerprint of their content
+// (assets/site.css?v=1a2b3c4d), so a changed file is fetched fresh instead of a cached copy
+// (assets are cached for hours) meeting a newer page.
+const fingerprint = (html) => html.replace(/((?:href|src)="\/?assets\/)([\w.-]+\.(?:css|js))"/g, (m, pre, file) =>
+  `${pre}${file}?v=${createHash('sha256').update(readFileSync(join(here, 'assets', file))).digest('hex').slice(0, 8)}"`);
 
 // Turnstile site key (public). Set TURNSTILE_SITEKEY in the Pages build settings. Local builds
 // fall back to Cloudflare's always-pass test key; a Cloudflare Pages build (CF_PAGES=1) without
@@ -202,7 +207,7 @@ ${src.slice(0, split)}${seoHead(src, path)}</head>
 ${src.slice(split)}</body>
 </html>
 `;
-  writeFileSync(join(out, page), html);
+  writeFileSync(join(out, page), fingerprint(html));
   policies[path] = cspFor(html, path);
 }
 
