@@ -54,6 +54,7 @@ const PAGES = {
   nocors: () => video(`http://localhost:${mediaPort}/plain/v.webm`),
   iframe: () => `<iframe src="http://localhost:${mediaPort}/frame" width="1000" height="600" allowfullscreen></iframe>`,
   heavy: () => video('noise.mp4'),
+  fast: () => video('v.webm'), // the same video with shaders: 'fast' (M), set while this page is open
   fs: () => `<div id="box" style="width:960px;height:540px">${video('v.webm')}</div><button id="go">fs</button><script>go.onclick = () => document.querySelector('video').requestFullscreen()</script>`,
 };
 function listen(handler) {
@@ -89,6 +90,10 @@ fs.appendFileSync(path.join(dist, 'background.js'), `
 browser.storage.local.set({ 'anime4k-sources': ${JSON.stringify(sources)} });
 let heavySet = false;
 setInterval(async () => {
+  // Shaders: 'fast' while the /fast page is open, the default 'auto' otherwise.
+  const wantShaders = (await browser.tabs.query({ url: 'http://127.0.0.1/fast*' })).length ? 'fast' : 'auto';
+  const now = (await browser.storage.sync.get('anime4k')).anime4k ?? {};
+  if ((now.shaders ?? 'auto') !== wantShaders) await browser.storage.sync.set({ anime4k: { ...now, shaders: wantShaders } });
   // The load-cap check: 4x with the heaviest preset, set once its page is open.
   if (!heavySet && (await browser.tabs.query({ url: 'http://127.0.0.1/heavy*' })).length) {
     heavySet = true;
@@ -183,8 +188,13 @@ try {
     await p.waitForTimeout(12000); // first start compiles shaders
     const info = (await list(p))[0];
     const canvas = await canvasSize(p);
-    const ok = fast(info) && (want === null || (canvas?.[0] === want[0] && canvas?.[1] === want[1]));
-    check(name, ok, `status=${info?.status} fps=${info?.stats?.fps} canvas=${canvas} ${info?.message ?? ''}`);
+    // The chain renders at 2x; with anti-aliasing (on by default) the canvas takes the size the
+    // video is shown at (960x540) and the 2x output is shrunk into it.
+    const out = info?.stats ? [info.stats.outputWidth, info.stats.outputHeight] : null;
+    const ok = fast(info) && (want === null || (out?.[0] === want[0] && out?.[1] === want[1] && canvas?.[0] === 960 && canvas?.[1] === 540));
+    check(name, ok, `status=${info?.status} fps=${info?.stats?.fps} output=${out} canvas=${canvas} vl=${info?.vl} vlCapped=${info?.vlCapped} ${info?.message ?? ''}`);
+    // Shaders 'auto' (the default) runs VL, or M once it found the GPU too slow for VL.
+    if (name === 'same') check('shaders-auto', info?.vl === true || info?.vlCapped === true, `vl=${info?.vl} vlCapped=${info?.vlCapped}`);
     await p.close();
   }
 
@@ -210,6 +220,16 @@ try {
     await p.waitForTimeout(8000);
     const info = (await list(p))[0];
     check('nocors', info?.status === 'Unavailable' && /CORS/.test(info.message), `status=${info?.status} ${info?.message ?? ''}`);
+    await p.close();
+  }
+
+  {
+    // Shaders 'fast': M, never VL, at full speed.
+    const p = await ctx.newPage();
+    await p.goto(`http://${page}/fast`);
+    await p.waitForTimeout(12000);
+    const info = (await list(p))[0];
+    check('shaders-fast', fast(info) && info?.vl === false && !info?.vlCapped, `status=${info?.status} fps=${info?.stats?.fps} vl=${info?.vl} vlCapped=${info?.vlCapped}`);
     await p.close();
   }
 
