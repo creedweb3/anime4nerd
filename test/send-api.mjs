@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handle, ipBucket, isJpeg } from '../functions/api/send.js';
 
-const ORIGIN = 'https://anime4nerd.pages.dev';
+const ORIGIN = 'https://anime4nerd.com';
 // The function logs one line per refused request; keep test output readable.
 const logged = [];
 console.info = (line) => logged.push(line);
@@ -17,7 +17,7 @@ function memoryKV() {
   };
 }
 
-const passFor = (action) => async () => Response.json({ success: true, hostname: 'anime4nerd.pages.dev', action });
+const passFor = (action) => async () => Response.json({ success: true, hostname: 'anime4nerd.com', action });
 const passTurnstile = passFor('report');
 const failTurnstile = async () => Response.json({ success: false });
 

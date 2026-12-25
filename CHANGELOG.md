@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- The website moved to anime4nerd.com. The popup's bug and what's-new links
+  and the uninstall page point there; old anime4nerd.pages.dev links still
+  work and forward to the new address.
+
 ## 1.6.0 (2026-12-25)
 
 ### Changed

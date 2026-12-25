@@ -21,9 +21,9 @@ Workers & Pages → **anime4nerd** → Settings → Build:
 Dashboard home → **Turnstile** → **Add widget**:
 
 1. Widget name: `anime4nerd forms`.
-2. Hostnames: add `anime4nerd.pages.dev`. A hostname also covers its subdomains, so preview
-   deploys (`<hash>.anime4nerd.pages.dev`) pass too; if a preview answers `403 not_verified`, add
-   its hostname here.
+2. Hostnames: add `anime4nerd.com` (the site; it also covers `www.anime4nerd.com`) and
+   `anime4nerd.pages.dev` (preview deploys, `<hash>.anime4nerd.pages.dev`, are its subdomains,
+   so they pass too); if a preview answers `403 not_verified`, add its hostname here.
 3. Widget mode: **Managed**. The pages render it with `appearance: interaction-only`, which needs
    Managed mode: most visitors see nothing, and only a suspicious one gets a checkbox.
 4. Create. Keep the page open: it shows the **Site key** and the **Secret key**.
@@ -50,11 +50,11 @@ new deployments).
 
 ## 5. Check it
 
-Open https://anime4nerd.pages.dev/uninstalled, tick a reason, press send. It should show
+Open https://anime4nerd.com/uninstalled, tick a reason, press send. It should show
 "Thanks, that helps." and a key `uninstall:…` should appear under KV → `anime4nerd-feedback` →
 KV Pairs.
 
-Then open https://anime4nerd.pages.dev/report, describe a test problem, add three large
+Then open https://anime4nerd.com/report, describe a test problem, add three large
 screenshots and send. Check that:
 
 - the browser console shows no Content-Security-Policy errors (the live Turnstile key is the only
@@ -69,7 +69,7 @@ Delete the test keys from KV afterwards.
 
 ## Admin dashboard (/admin)
 
-https://anime4nerd.pages.dev/admin shows every answer, the screenshots and charts, after a
+https://anime4nerd.com/admin shows every answer, the screenshots and charts, after a
 password sign-in. `functions/admin/[[path]].js` serves it; the logic is in `admin/server.js`.
 
 How it is protected:
@@ -104,7 +104,7 @@ To change the password, repeat all three steps. To turn the dashboard off, delet
 redeploy.
 
 Optional, stronger: Zero Trust → Access → Applications → add a *Self-hosted* application for
-`anime4nerd.pages.dev/admin*` with a policy allowing only your email (one-time code by email). Then
+`anime4nerd.com/admin*` with a policy allowing only your email (one-time code by email). Then
 Cloudflare asks for that code before the sign-in page even loads. It is free for up to 50 users.
 
 Limits, said plainly:
@@ -171,9 +171,9 @@ headers), visible under Workers & Pages → anime4nerd → Functions → logs.
   has screenshots, so the daily ceilings stay under about 450 writes; 30 screenshots a day kept 60
   days stay under about 470 MB. Screenshots are decoded only after Turnstile, so the CPU cost of a
   large report is paid only for verified visitors; check CPU time after deploy (step 5).
-- A Cloudflare WAF rate-limiting rule is not possible here: WAF rules need a zone (custom domain)
-  on the account, and `pages.dev` is Cloudflare's. With a custom domain later, add one rule on
-  `/api/*` under Security → WAF → Rate limiting rules.
+- A Cloudflare WAF rate-limiting rule needs a zone on the account: on the `anime4nerd.com` zone,
+  add one rule on `/api/*` under Security → WAF → Rate limiting rules (`pages.dev` is
+  Cloudflare's zone, but `functions/_middleware.js` sends its page visits to `anime4nerd.com`).
 
 ## Local testing
 

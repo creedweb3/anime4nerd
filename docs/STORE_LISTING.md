@@ -31,7 +31,7 @@ How it works
 The original Anime4K GLSL shaders by bloc97 are loaded unchanged and run through WebGL2. Each video frame goes through the chosen chain of convolution passes and the result is drawn on a canvas over the player. The networks upscale exactly 2× per pass (1080p → 2160p); higher factors chain extra 2× passes.
 
 Privacy
-No personal data is collected, nothing about you is sent, no accounts; the only downloads are the page images a manga reader already shows (manga mode). It only finds videos on the page and does nothing until you switch one on, and the video stays on your machine. The popup's bug icon and the page shown after removal open optional forms on our website; they send only what you write (and any screenshots you attach), and only when you press send. Full policy: https://anime4nerd.pages.dev/privacy
+No personal data is collected, nothing about you is sent, no accounts; the only downloads are the page images a manga reader already shows (manga mode). It only finds videos on the page and does nothing until you switch one on, and the video stays on your machine. The popup's bug icon and the page shown after removal open optional forms on our website; they send only what you write (and any screenshots you attach), and only when you press send. Full policy: https://anime4nerd.com/privacy
 
 Requirements
 Chrome / Brave / Edge 116+, a GPU with WebGL2. The video must be served with CORS (most players do this). DRM video (Widevine) cannot be read by any extension.
@@ -61,17 +61,17 @@ at the top of `shots.html`); the earlier presets, performance and fullscreen ima
 
 ## Store fields
 
-- Privacy policy URL: https://anime4nerd.pages.dev/privacy
-- Homepage URL: https://anime4nerd.pages.dev/
-- Support URL: https://anime4nerd.pages.dev/report
+- Privacy policy URL: https://anime4nerd.com/privacy
+- Homepage URL: https://anime4nerd.com/
+- Support URL: https://anime4nerd.com/report
 
 ## Privacy practices tab
 
 - Single purpose: Upscales web video and manga reader pages in real time with the Anime4K shaders, on videos and readers the user switches on.
 - Remote code: No, I am not using remote code. All JavaScript and shaders ship in the package.
 - Data usage: check none of the data types. The extension itself collects and transmits nothing.
-  It only opens two website pages: https://anime4nerd.pages.dev/uninstalled?v=<version> after removal
-  (`chrome.runtime.setUninstallURL`) and https://anime4nerd.pages.dev/report?v=<version>&b=chrome from
+  It only opens two website pages: https://anime4nerd.com/uninstalled?v=<version> after removal
+  (`chrome.runtime.setUninstallURL`) and https://anime4nerd.com/report?v=<version>&b=chrome from
   the popup's bug icon. Their optional forms send what the user types and any screenshots they attach,
   only when they press send, and that text or those screenshots may contain personal data the user
   chooses to include. If a reviewer asks, say this and link the privacy policy.

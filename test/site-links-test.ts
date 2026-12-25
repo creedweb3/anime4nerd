@@ -6,13 +6,13 @@ import { BROWSER, reportUrl, uninstallUrl } from '../src/site-links';
 
 assert.equal(BROWSER, __FIREFOX__ ? 'firefox' : 'chrome');
 
-assert.equal(uninstallUrl('1.2.4'), 'https://anime4nerd.pages.dev/uninstalled?v=1.2.4');
-assert.equal(reportUrl('1.2.4', 'chrome'), 'https://anime4nerd.pages.dev/report?v=1.2.4&b=chrome');
-assert.equal(reportUrl('1.2.4', 'firefox'), 'https://anime4nerd.pages.dev/report?v=1.2.4&b=firefox');
+assert.equal(uninstallUrl('1.2.4'), 'https://anime4nerd.com/uninstalled?v=1.2.4');
+assert.equal(reportUrl('1.2.4', 'chrome'), 'https://anime4nerd.com/report?v=1.2.4&b=chrome');
+assert.equal(reportUrl('1.2.4', 'firefox'), 'https://anime4nerd.com/report?v=1.2.4&b=firefox');
 // Only a plain x.y.z version is passed on; anything else is dropped, never escaped into the URL.
-assert.equal(uninstallUrl('1.2.4&evil=1'), 'https://anime4nerd.pages.dev/uninstalled');
-assert.equal(reportUrl('', 'chrome'), 'https://anime4nerd.pages.dev/report?b=chrome');
-assert.equal(uninstallUrl(''), 'https://anime4nerd.pages.dev/uninstalled');
-assert.equal(uninstallUrl('1.2.4\n'), 'https://anime4nerd.pages.dev/uninstalled');
-assert.equal(uninstallUrl('1.2.4.5'), 'https://anime4nerd.pages.dev/uninstalled');
+assert.equal(uninstallUrl('1.2.4&evil=1'), 'https://anime4nerd.com/uninstalled');
+assert.equal(reportUrl('', 'chrome'), 'https://anime4nerd.com/report?b=chrome');
+assert.equal(uninstallUrl(''), 'https://anime4nerd.com/uninstalled');
+assert.equal(uninstallUrl('1.2.4\n'), 'https://anime4nerd.com/uninstalled');
+assert.equal(uninstallUrl('1.2.4.5'), 'https://anime4nerd.com/uninstalled');
 console.log('site-links: all passed');

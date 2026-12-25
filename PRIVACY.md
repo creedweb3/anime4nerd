@@ -26,7 +26,7 @@ At install your browser asks you to allow the extension on all websites. That is
 
 The extension sends nothing about you. It makes one kind of network request of its own: in manga mode, when a manga reader's page images cannot be read directly, it downloads those same images itself, from the same addresses and without cookies (local and private network addresses are refused). It has no analytics, no telemetry, no crash reporting, no remote configuration, and no accounts.
 
-It opens two pages of our website, anime4nerd.pages.dev:
+It opens two pages of our website, anime4nerd.com:
 
 - **When you remove the extension**, your browser opens `/uninstalled?v=<version>`. The link carries only the version number you had.
 - **When you click the bug icon** in the popup, a new tab opens `/report?v=<version>&b=<chrome or firefox>`.
