@@ -2,9 +2,10 @@
 // for static hosting such as Cloudflare Pages (privacy.html is served at /privacy). No dependencies.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { transformSync } from 'esbuild';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = join(here, 'public');
@@ -167,12 +168,12 @@ for (const f of ['popup.css', 'popup.js']) cpSync(join(dist, f), join(out, 'popu
     join(out, 'popup', 'index.html'),
     popup
       .replace('<meta charset="utf-8" />', '<meta charset="utf-8" />\n  <meta name="robots" content="noindex" />')
-      .replace(POPUP_CSS, `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" />\n  ${POPUP_CSS}\n  <link rel="stylesheet" href="frame.css" />`)
+      .replace(POPUP_CSS, `${POPUP_CSS}\n  <link rel="stylesheet" href="frame.css" />`)
       .replace(POPUP_JS, `<script src="stub.js"></script>\n  ${POPUP_JS}`),
   );
 }
 // The popup frame: its own scripts only, no inline ones, and only this site may frame it.
-const POPUP_POLICY = "default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+const POPUP_POLICY = "default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 
 const sha256 = (text) => `'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`;
 
@@ -185,7 +186,7 @@ function cspFor(html, path) {
   // Frames: Turnstile on the form pages, the popup frame (/popup/) on the home page.
   const frames = [...(form ? [TURNSTILE] : []), ...(path === '/' ? ["'self'"] : [])];
   const extra = `${frames.length ? `frame-src ${frames.join(' ')}; ` : ''}connect-src 'self'; `;
-  return `default-src 'none'; img-src 'self'${img}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src ${script}; ${extra}base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+  return `default-src 'none'; img-src 'self'${img}; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src ${script}; ${extra}base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 }
 
 const policies = {};
@@ -285,3 +286,13 @@ writeFileSync(
 ${rules.join('\n')}`,
 );
 console.log('site built:', out);
+
+// Minify the site's stylesheets (the sources stay readable). Fingerprints come from the sources,
+// so they still change whenever a stylesheet does. popup/popup.css is left as the extension ships
+// it (test:site checks the demo popup uses the real file).
+for (const dir of ['assets']) {
+  for (const f of readdirSync(join(out, dir)).filter((n) => n.endsWith('.css'))) {
+    const file = join(out, dir, f);
+    writeFileSync(file, transformSync(readFileSync(file, 'utf8'), { loader: 'css', minify: true }).code);
+  }
+}
