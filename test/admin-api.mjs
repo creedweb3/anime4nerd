@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { handleAdmin, SESSION_COOKIE } from '../admin/server.js';
 import { hashPassword, verifyPassword } from '../admin/password.js';
 
-const ORIGIN = 'https://anime4nerd.pages.dev';
+const ORIGIN = 'https://anime4nerd.com';
 const PASSWORD = 'correct horse battery staple';
 const UI = { app: '<html><script nonce="__NONCE__">app()</script></html>', login: '<html data-key="__SITEKEY__"><script nonce="__NONCE__">login()</script></html>' };
 const logged = [];
@@ -41,7 +41,7 @@ function memoryKV() {
   };
 }
 
-const passTurnstile = async () => Response.json({ success: true, hostname: 'anime4nerd.pages.dev', action: 'admin-login' });
+const passTurnstile = async () => Response.json({ success: true, hostname: 'anime4nerd.com', action: 'admin-login' });
 const failTurnstile = async () => Response.json({ success: false });
 
 let hashed;
@@ -208,7 +208,7 @@ test('a failed Turnstile check refuses before the password is checked', async ()
 
 test('Turnstile for another action or host is refused', async () => {
   const e = await env();
-  const other = async () => Response.json({ success: true, hostname: 'anime4nerd.pages.dev', action: 'report' });
+  const other = async () => Response.json({ success: true, hostname: 'anime4nerd.com', action: 'report' });
   assert.equal((await login(e, PASSWORD, { turnstile: other })).status, 403);
   const host = async () => Response.json({ success: true, hostname: 'evil.example', action: 'admin-login' });
   assert.equal((await login(e, PASSWORD, { turnstile: host })).status, 403);

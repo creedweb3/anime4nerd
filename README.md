@@ -1,6 +1,6 @@
 <div align="center">
 
-<a href="https://anime4nerd.pages.dev/"><img src="docs/readme/banner.png" alt="Anime4Nerd: sharper anime, right in your browser" width="100%"></a>
+<a href="https://anime4nerd.com/"><img src="docs/readme/banner.png" alt="Anime4Nerd: sharper anime, right in your browser" width="100%"></a>
 
 <br>
 
@@ -13,7 +13,7 @@
 **The original Anime4K neural upscaler, live on your own GPU.**<br>
 Switch it on for any web video and every frame is restored and upscaled 2× to 8× while it plays.
 
-[**Add to Chrome**](https://chromewebstore.google.com/detail/anime4nerd/kblnmcdmlgeidaclnhjmcffefmkehkpm) &nbsp;·&nbsp; [**Add to Firefox**](https://addons.mozilla.org/firefox/addon/anime4nerd/) &nbsp;·&nbsp; [**Website**](https://anime4nerd.pages.dev/) &nbsp;·&nbsp; [**Report a problem**](https://anime4nerd.pages.dev/report)
+[**Add to Chrome**](https://chromewebstore.google.com/detail/anime4nerd/kblnmcdmlgeidaclnhjmcffefmkehkpm) &nbsp;·&nbsp; [**Add to Firefox**](https://addons.mozilla.org/firefox/addon/anime4nerd/) &nbsp;·&nbsp; [**Website**](https://anime4nerd.com/) &nbsp;·&nbsp; [**Report a problem**](https://anime4nerd.com/report)
 
 </div>
 

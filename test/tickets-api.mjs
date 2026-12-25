@@ -9,7 +9,7 @@ import { handleAdmin } from '../admin/server.js';
 import { hashPassword } from '../admin/password.js';
 import { normCode } from '../server/tickets.js';
 
-const ORIGIN = 'https://anime4nerd.pages.dev';
+const ORIGIN = 'https://anime4nerd.com';
 const CODE = /^A4N-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/;
 console.info = () => {};
 
@@ -37,7 +37,7 @@ function memoryKV() {
   };
 }
 
-const pass = (action) => async () => Response.json({ success: true, hostname: 'anime4nerd.pages.dev', action });
+const pass = (action) => async () => Response.json({ success: true, hostname: 'anime4nerd.com', action });
 let hashed;
 async function env(kv = memoryKV()) {
   hashed ??= await hashPassword('pw for tests', { iterations: 1000 });
@@ -70,7 +70,7 @@ const answerKey = (e) => [...e.FEEDBACK.store.keys()].find((k) => /^(report|unin
 const UI = { app: 'app', login: 'login' };
 async function admin(e) {
   const res = await handleAdmin(req('/admin/login', { password: 'pw for tests', token: 'tok' }), e, UI,
-    async () => Response.json({ success: true, hostname: 'anime4nerd.pages.dev', action: 'admin-login' }));
+    async () => Response.json({ success: true, hostname: 'anime4nerd.com', action: 'admin-login' }));
   const cookie = res.headers.get('set-cookie').split(';')[0];
   return {
     post: async (path, body) => json(await handleAdmin(req(path, body, { cookie }), e, UI)),
@@ -108,7 +108,7 @@ test('codes are read loosely: lower case, O for 0, I or L for 1, spaces, or the 
   assert.equal(normCode('a4n-7k2q-9mpx-4trd'), 'A4N-7K2Q-9MPX-4TRD');
   assert.equal(normCode('A4N-7K2Q-9MPX-4TRO'), 'A4N-7K2Q-9MPX-4TR0');
   assert.equal(normCode('A4N-7K2Q-9MPX-4TRI'), 'A4N-7K2Q-9MPX-4TR1');
-  assert.equal(normCode(' https://anime4nerd.pages.dev/r/A4N-7K2Q-9MPX-4TRD '), 'A4N-7K2Q-9MPX-4TRD');
+  assert.equal(normCode(' https://anime4nerd.com/r/A4N-7K2Q-9MPX-4TRD '), 'A4N-7K2Q-9MPX-4TRD');
   for (const bad of ['', 'A4N-7K2Q-9MPX', 'A4N-7K2Q-9MPX-4TRU', 'B4N-7K2Q-9MPX-4TRD', 42, null]) assert.equal(normCode(bad), null, String(bad));
 });
 
@@ -433,7 +433,7 @@ test('edit and unsend refuse bad input, the reporter\'s messages, a session-less
   assert.equal(theirs.t, 'theirs', 'the reporter\'s message is untouched');
   assert.equal((await handleAdmin(req('/admin/api/unsend', { key, k: 1 }), e, UI)).status, 404, 'no session');
   const cookie = (await handleAdmin(req('/admin/login', { password: 'pw for tests', token: 'tok' }), e, UI,
-    async () => Response.json({ success: true, hostname: 'anime4nerd.pages.dev', action: 'admin-login' }))).headers.get('set-cookie').split(';')[0];
+    async () => Response.json({ success: true, hostname: 'anime4nerd.com', action: 'admin-login' }))).headers.get('set-cookie').split(';')[0];
   assert.notEqual((await handleAdmin(req('/admin/api/unsend', { key, k: 1 }, { cookie, origin: 'https://evil.example' }), e, UI)).status, 204);
   assert.equal((await read(e, { codes: [code] })).body.tickets[0].msgs.length, 2, 'nothing changed');
 });
@@ -509,7 +509,7 @@ test('the admin reply endpoint needs a session and the site origin', async () =>
   const UIx = { app: 'app', login: 'login' };
   assert.equal((await handleAdmin(req('/admin/api/reply', { key, text: 'x' }), e, UIx)).status, 404, 'no session');
   const res = await handleAdmin(req('/admin/login', { password: 'pw for tests', token: 'tok' }), e, UIx,
-    async () => Response.json({ success: true, hostname: 'anime4nerd.pages.dev', action: 'admin-login' }));
+    async () => Response.json({ success: true, hostname: 'anime4nerd.com', action: 'admin-login' }));
   const cookie = res.headers.get('set-cookie').split(';')[0];
   assert.equal((await handleAdmin(req('/admin/api/reply', { key, text: 'x' }, { cookie, origin: 'https://evil.example' }), e, UIx)).status, 403);
   assert.equal((await handleAdmin(req('/admin/api/reply', { key: 'tk:abc', text: 'x' }, { cookie }), e, UIx)).status, 400);

@@ -40,7 +40,7 @@ const KINDS = {
   uninstall: {
     reasons: ['controls', 'slow', 'site', 'look', 'trying', 'other'],
     noteMax: 500,
-    fields: ['kind', 'reasons', 'note', 'v', 'token'],
+    fields: ['kind', 'reasons', 'note', 'v', 'token', 'shots'],
   },
   report: {
     reasons: ['controls', 'slow', 'site', 'look', 'menu', 'other'],

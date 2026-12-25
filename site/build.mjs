@@ -23,13 +23,112 @@ if (!/^[\w-]+$/.test(sitekey)) throw new Error('TURNSTILE_SITEKEY has unexpected
 if (sitekey === TEST_SITEKEY) console.warn('TURNSTILE_SITEKEY not set: using the Turnstile test key');
 
 // Pages and the URL path Cloudflare Pages serves each one at.
-const PAGES = { 'index.html': '/', 'privacy.html': '/privacy', 'uninstalled.html': '/uninstalled', 'report.html': '/report', 'tickets.html': '/tickets', 'howitworks.html': '/howitworks' };
+const PAGES = { 'index.html': '/', 'privacy.html': '/privacy', 'uninstalled.html': '/uninstalled', 'report.html': '/report', 'tickets.html': '/tickets', 'howitworks.html': '/howitworks', '404.html': '/404' };
+
+// Search engines, AI answer engines and link previews ------------------------------------------
+const ORIGIN = 'https://anime4nerd.com';
+const CHROME_STORE = 'https://chromewebstore.google.com/detail/anime4nerd/kblnmcdmlgeidaclnhjmcffefmkehkpm';
+const FIREFOX_STORE = 'https://addons.mozilla.org/firefox/addon/anime4nerd/';
+const GITHUB = 'https://github.com/creedweb3/anime4nerd';
+const VERSION_NOW = JSON.parse(readFileSync(join(here, '..', 'manifest.json'), 'utf8')).version;
+// Pages worth listing in search; the forms, tickets and 404 carry noindex instead.
+const INDEXED = ['/', '/howitworks', '/privacy'];
+const attr = (s) => s.replace(/&(?![a-z]+;|#\d+;)/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+const text = (html) => html.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim();
+// JSON inside <script type="application/ld+json">: no "</script>" can close it early.
+const ldJson = (data) => `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>\n`;
+
+/** Canonical address, robots, Open Graph / X card tags, and structured data for one page. */
+function seoHead(src, path) {
+  const title = text(src.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? 'Anime4Nerd');
+  const description = src.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? '';
+  const url = `${ORIGIN}${path === '/' ? '/' : path}`;
+  const indexed = INDEXED.includes(path);
+  let head = indexed ? `<link rel="canonical" href="${url}">\n` : '';
+  head += `<meta name="robots" content="${indexed ? 'index, follow, max-image-preview:large, max-snippet:-1' : 'noindex, follow'}">
+<meta name="theme-color" content="#0b0b0b">
+<link rel="apple-touch-icon" href="/assets/icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Anime4Nerd">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="${attr(title)}">
+<meta property="og:description" content="${description}">
+<meta property="og:url" content="${url}">
+<meta property="og:image" content="${ORIGIN}/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Anime4Nerd: an anime frame before and after Anime4K upscaling">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${attr(title)}">
+<meta name="twitter:description" content="${description}">
+<meta name="twitter:image" content="${ORIGIN}/assets/og.png">
+`;
+  const author = { '@type': 'Person', name: 'creed', url: 'https://github.com/creedweb3' };
+  if (path === '/') {
+    // The FAQ on the page, word for word, so answer engines quote what visitors read.
+    const faq = [...src.matchAll(/<details name="faq"[^>]*><summary>([\s\S]*?)<\/summary><p>([\s\S]*?)<\/p><\/details>/g)]
+      .map((m) => ({ '@type': 'Question', name: text(m[1]), acceptedAnswer: { '@type': 'Answer', text: text(m[2]) } }));
+    if (faq.length < 5) throw new Error('site/index.html: the FAQ changed shape; update seoHead in site/build.mjs');
+    head += ldJson({
+      '@context': 'https://schema.org',
+      '@graph': [
+        { '@type': 'WebSite', '@id': `${ORIGIN}/#site`, name: 'Anime4Nerd', url: `${ORIGIN}/`, inLanguage: 'en', publisher: author },
+        {
+          '@type': 'SoftwareApplication',
+          '@id': `${ORIGIN}/#app`,
+          name: 'Anime4Nerd',
+          alternateName: 'Anime4Nerd Anime4K upscaler',
+          description: text(description),
+          url: `${ORIGIN}/`,
+          image: `${ORIGIN}/assets/og.png`,
+          screenshot: `${ORIGIN}/assets/frame-after.png`,
+          applicationCategory: 'MultimediaApplication',
+          applicationSubCategory: 'Browser extension',
+          operatingSystem: 'Windows, macOS, Linux, ChromeOS',
+          browserRequirements: 'Chrome, Brave or Edge 116 or newer, or Firefox 140 or newer; a GPU with WebGL2',
+          softwareVersion: VERSION_NOW,
+          offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+          isAccessibleForFree: true,
+          license: `${GITHUB}/blob/main/LICENSE`,
+          installUrl: CHROME_STORE,
+          downloadUrl: [CHROME_STORE, FIREFOX_STORE],
+          sameAs: [CHROME_STORE, FIREFOX_STORE, GITHUB],
+          author,
+          featureList: [
+            'Real-time Anime4K upscaling of any web video, 2x to 8x, on the GPU (WebGL2)',
+            'Six presets: Mode A, B, C and A+A, B+B, C+A',
+            'Shaders that follow the GPU: large VL networks, switching to M when the GPU falls behind',
+            'HDR output on HDR displays (Chrome)',
+            'Colour grading with tone sliders and saved profiles',
+            'Manga mode for manga reader pages',
+            'Fullscreen menu and screen fit for ultrawide displays',
+            'No data collection: the video never leaves the browser',
+          ],
+        },
+        { '@type': 'FAQPage', '@id': `${ORIGIN}/#faq`, mainEntity: faq },
+      ],
+    });
+  } else if (path === '/howitworks') {
+    head += ldJson({ '@context': 'https://schema.org', '@type': 'TechArticle', headline: title, description: text(description), url, image: `${ORIGIN}/assets/og.png`, author, about: { '@id': `${ORIGIN}/#app` }, inLanguage: 'en' });
+  }
+  return head;
+}
+
+// When a page last changed, for the sitemap: its last commit, or today outside a git checkout.
+function lastChanged(page) {
+  try {
+    const d = execFileSync('git', ['log', '-1', '--format=%cs', '--', join('site', page)], { cwd: join(here, '..'), encoding: 'utf8' }).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
+  } catch { /* no git */ }
+  return new Date().toISOString().slice(0, 10);
+}
 // What the form pages need beyond the others: Turnstile, and (report, tickets) blob: thumbnails of
 // picked screenshots. Every page loads assets/tickets.js ('self') and may call /api/tickets for
 // the top-bar count (connect-src 'self').
 const TURNSTILE = 'https://challenges.cloudflare.com';
 const FORMS = {
-  '/uninstalled': { img: '' },
+  '/uninstalled': { img: ' blob:' },
   '/report': { img: ' blob:' },
   '/tickets': { img: ' blob:' },
 };
@@ -95,7 +194,7 @@ for (const [page, path] of Object.entries(PAGES)) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-${src.slice(0, split)}</head>
+${src.slice(0, split)}${seoHead(src, path)}</head>
 <body>
 ${src.slice(split)}</body>
 </html>
@@ -104,8 +203,61 @@ ${src.slice(split)}</body>
   policies[path] = cspFor(html, path);
 }
 
-// Security headers for Cloudflare Pages. "/*" carries the home page's policy, because Pages
-// answers unknown paths with index.html; every other page replaces it with its own.
+// Files for crawlers and browsers: robots.txt, the sitemap, llms.txt (a plain summary for AI
+// assistants), the web app manifest and security.txt.
+writeFileSync(join(out, 'robots.txt'), `# Anime4Nerd: everything public may be read, by search engines and AI assistants alike.
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /popup/
+Disallow: /r/
+
+Sitemap: ${ORIGIN}/sitemap.xml
+`);
+writeFileSync(join(out, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${Object.entries(PAGES).filter(([, path]) => INDEXED.includes(path)).map(([page, path]) => `  <url><loc>${ORIGIN}${path}</loc><lastmod>${lastChanged(page)}</lastmod></url>`).join('\n')}
+</urlset>
+`);
+writeFileSync(join(out, 'llms.txt'), `# Anime4Nerd
+
+> Anime4Nerd is a free, open-source browser extension (Chrome, Brave, Edge, Firefox) that upscales
+> anime in any web video in real time with the original Anime4K shaders by bloc97, on the user's own
+> GPU through WebGL2. Current version: ${VERSION_NOW}. MIT licensed. No account, no data collection:
+> video frames never leave the browser.
+
+Key facts:
+- Upscales 2x to 8x (auto picks 4x when a small video fills a large screen), capped to what the GPU can hold.
+- Six presets: Mode A, B, C and the stronger A+A, B+B, C+A. Optional line darkening and thinning.
+- Shaders: auto (default) runs Anime4K's large VL networks and switches to the lighter M networks when the GPU falls behind; hq and fast are fixed choices.
+- HDR output on HDR displays (Chrome), colour grading with tone sliders and saved profiles, manga mode for reader pages, a fullscreen menu and screen fit for ultrawide screens.
+- Works on most sites whose video allows cross-origin access. DRM-protected video (Netflix, Crunchyroll and other paid services, Widevine) cannot be read by any extension, so it plays normally.
+- Needs Chrome, Brave or Edge 116+, or Firefox 140+, and a GPU with WebGL2. It is not generative AI: it sharpens the existing frames.
+
+## Links
+- [Home and FAQ](${ORIGIN}/): features, before/after comparison, install, questions, version history
+- [How it works](${ORIGIN}/howitworks): the shader chain, upscale factors, GPU-load cap, colour, manga mode, limits
+- [Privacy policy](${ORIGIN}/privacy)
+- [Chrome Web Store](${CHROME_STORE})
+- [Firefox Add-ons](${FIREFOX_STORE})
+- [Source code on GitHub](${GITHUB})
+- [Report a problem](${ORIGIN}/report)
+`);
+writeFileSync(join(out, 'site.webmanifest'), JSON.stringify({
+  name: 'Anime4Nerd', short_name: 'Anime4Nerd', start_url: '/', display: 'browser',
+  background_color: '#0b0b0b', theme_color: '#0b0b0b', icons: [{ src: '/assets/icon.png', sizes: '128x128', type: 'image/png' }],
+}, null, 2));
+mkdirSync(join(out, '.well-known'), { recursive: true });
+writeFileSync(join(out, '.well-known', 'security.txt'), `Contact: ${GITHUB}/security/advisories/new
+Expires: ${new Date(Date.now() + 365 * 864e5).toISOString().slice(0, 10)}T00:00:00.000Z
+Preferred-Languages: en
+Canonical: ${ORIGIN}/.well-known/security.txt
+Policy: ${GITHUB}/blob/main/SECURITY.md
+`);
+
+// Security headers for Cloudflare Pages. "/*" carries the home page's policy (unknown paths get
+// 404.html, which needs no inline script); every other page replaces it with its own.
 const rules = Object.entries(policies)
   .filter(([path]) => path !== '/')
   .map(([path, policy]) => `${path}\n  ! Content-Security-Policy\n  Content-Security-Policy: ${policy}\n`);

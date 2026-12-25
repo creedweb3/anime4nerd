@@ -130,11 +130,16 @@
     };
     new ResizeObserver(report).observe(document.body);
     report();
+    // The color values, the colors switch, "also use colors when not upscaled", and whether the
+    // video is upscaled (its switch), so the preview shows what the extension would draw.
     const color = async () => {
       const s = store.local[COLOR];
-      post({ type: 'color', on: !!s && s.on !== false, v: s?.values ?? {} });
+      post({
+        type: 'color', on: !!s && s.on !== false, always: !!s?.always, v: s?.values ?? {},
+        upscaled: !!store.local['anime4k-sources']?.['stream.example::blob:'],
+      });
     };
-    listeners.push((c, name) => { if (name === 'local' && c[COLOR]) void color(); });
+    listeners.push((c, name) => { if (name === 'local' && (c[COLOR] || c['anime4k-sources'])) void color(); });
     void color();
   });
 })();

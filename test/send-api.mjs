@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handle, ipBucket, isJpeg } from '../functions/api/send.js';
 
-const ORIGIN = 'https://anime4nerd.pages.dev';
+const ORIGIN = 'https://anime4nerd.com';
 // The function logs one line per refused request; keep test output readable.
 const logged = [];
 console.info = (line) => logged.push(line);
@@ -17,7 +17,7 @@ function memoryKV() {
   };
 }
 
-const passFor = (action) => async () => Response.json({ success: true, hostname: 'anime4nerd.pages.dev', action });
+const passFor = (action) => async () => Response.json({ success: true, hostname: 'anime4nerd.com', action });
 const passTurnstile = passFor('report');
 const failTurnstile = async () => Response.json({ success: false });
 
@@ -116,6 +116,15 @@ test('stores a valid uninstall answer', async () => {
   assert.ok([...e.FEEDBACK.store.keys()].some((k) => k.startsWith('uninstall:')));
 });
 
+test('an uninstall answer may carry screenshots too', async () => {
+  const { status, env: e } = await send(uninstall({ shots: [jpeg()] }), {}, env(), passFor('uninstall'));
+  assert.equal(status, 200);
+  const keys = [...e.FEEDBACK.store.keys()];
+  assert.equal(JSON.parse(e.FEEDBACK.store.get(keys.find((k) => k.startsWith('uninstall:'))).value).shots, 1);
+  assert.equal(keys.filter((k) => k.startsWith('shot:')).length, 1);
+  assert.equal((await send(uninstall({ shots: [jpeg(), jpeg(), jpeg(), jpeg()] }), {}, env(), passFor('uninstall'))).body.error, 'bad_shot');
+});
+
 test('each answer key carries a short summary as metadata for the admin dashboard', async () => {
   const long = '日本語'.repeat(50) + '😀'.repeat(400);
   const { env: e } = await send(report({ note: long.slice(0, 1000), shots: [jpeg()] }));
@@ -196,7 +205,6 @@ test('one IPv6 /64 shares a single daily cap', async () => {
 test('rejects bad fields without writing anything', async () => {
   const cases = [
     [report({ extra: 1 }), 'unknown_field'],
-    [uninstall({ shots: [] }), 'unknown_field'],
     [uninstall({ b: 'chrome' }), 'unknown_field'],
     [report({ kind: 'admin' }), 'bad_kind'],
     [report({ kind: '__proto__' }), 'bad_kind'],

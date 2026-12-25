@@ -445,3 +445,17 @@ footer a { color: var(--dim); }
 .tk-box .tk-line { margin: 0; color: var(--faint); font-size: 11px; }
 .tk-box .tk-text { margin: 0; color: var(--dim); font-size: 12px; }
 @media (max-width: 520px) { .tk-row { grid-template-columns: minmax(0, 1fr) 9ch 9ch; } .tk-row .k { display: none; } }
+
+/* Screenshot picker on the form pages (assets/shots.js). */
+.drop { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px; border: 1px dashed var(--line2); background: var(--bg); cursor: pointer; transition: border-color .12s; }
+.drop { position: relative; }
+.drop:hover, .drop.over { border-color: var(--on); }
+.drop:focus-within { border-color: var(--on); outline: 1px solid var(--on); }
+/* Visually hidden but focusable, so the picker works from the keyboard. */
+.drop input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip-path: inset(50%); }
+.drop b { color: var(--fg); font-size: 12px; font-weight: 600; }
+.drop small { color: var(--faint); font-size: 11px; }
+.thumbs { display: flex; gap: 8px; margin-top: 10px; }
+.thumbs:empty { display: none; }
+.thumbs figure { position: relative; margin: 0; width: 96px; height: 60px; border: 1px solid var(--line2); background: center/cover no-repeat; }
+.thumbs button { position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; border: 0; background: rgba(0,0,0,.75); color: var(--on); font: 11px/1 var(--mono); cursor: pointer; }

@@ -40,7 +40,7 @@ const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.t
 // Answer the site's pages with a stub where Playwright can intercept them. The uninstall tab is
 // opened by the browser itself and may bypass this and load the real page; the test never fills
 // in or submits any form, so at most that is one ordinary page visit.
-await ctx.route('https://anime4nerd.pages.dev/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: 'stub' }));
+await ctx.route('https://anime4nerd.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: 'stub' }));
 try {
   const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent('serviceworker', { timeout: 10000 });
   const extId = new URL(sw.url()).host;
@@ -52,7 +52,7 @@ try {
     const bar = a.parentElement;
     return { href: a.href, target: a.target, last: bar.lastElementChild === a, label: a.getAttribute('aria-label') };
   });
-  const wantReport = `https://anime4nerd.pages.dev/report?v=${version}&b=chrome`;
+  const wantReport = `https://anime4nerd.com/report?v=${version}&b=chrome`;
   check('bug chip opens the report page', chip.href === wantReport, chip.href);
   check('bug chip is last in the top bar, new tab, labelled', chip.last && chip.target === '_blank' && chip.label === 'Report a problem');
   if (shots) await popup.screenshot({ path: path.join(shots, 'popup-bug-chip.png'), clip: { x: 0, y: 0, width: 380, height: 60 } });
@@ -65,7 +65,7 @@ try {
     await keep.waitForTimeout(250);
     urls = ctx.pages().map((p) => p.url());
   }
-  const wantBye = `https://anime4nerd.pages.dev/uninstalled?v=${version}`;
+  const wantBye = `https://anime4nerd.com/uninstalled?v=${version}`;
   check('removal opens the uninstall page', urls.includes(wantBye), urls.join(' | '));
 } finally {
   await ctx.close();

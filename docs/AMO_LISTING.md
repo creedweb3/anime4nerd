@@ -41,7 +41,7 @@ Performance
 Speed is about the same as in Chrome: on an RTX 2060, 1080p60 → 4K with Mode A runs at about 57 fps in Firefox (55 in Chrome). Firefox does not offer GPU timer queries to WebGL, so the popup shows "GPU timing not available in this browser" where Chrome shows GPU milliseconds per frame; it still tells you whether upscaling keeps up with the video.
 
 Privacy
-No personal data is collected, nothing about you is sent, no accounts; the only downloads are the page images a manga reader already shows (manga mode). It only finds videos on the page and does nothing until you switch one on, and the video stays on your machine. The popup's bug icon and the page shown after removal open optional forms on our website; they send only what you write (and any screenshots you attach), and only when you press send. Full policy: https://anime4nerd.pages.dev/privacy
+No personal data is collected, nothing about you is sent, no accounts; the only downloads are the page images a manga reader already shows (manga mode). It only finds videos on the page and does nothing until you switch one on, and the video stays on your machine. The popup's bug icon and the page shown after removal open optional forms on our website; they send only what you write (and any screenshots you attach), and only when you press send. Full policy: https://anime4nerd.com/privacy
 
 Requirements
 Firefox 140 or newer and a GPU with WebGL2. The video must be served with CORS (most players do this). DRM video (Widevine) cannot be read by any extension.
@@ -50,12 +50,12 @@ Not affiliated with bloc97 or any streaming site. Anime4K is MIT licensed. Sourc
 
 ## Store fields
 
-- Homepage: https://anime4nerd.pages.dev/
-- Support site: https://anime4nerd.pages.dev/report
+- Homepage: https://anime4nerd.com/
+- Support site: https://anime4nerd.com/report
 - Support email: leave empty (reports go through the support site), or add one if wanted.
 - License: MIT License
-- Privacy policy: paste the text of `PRIVACY.md` (AMO stores the policy text itself, not a link). The same policy is online at https://anime4nerd.pages.dev/privacy.
-- Data collection: the manifest declares `data_collection_permissions: { required: ["none"] }`, so AMO shows that the add-on collects no data. The add-on itself sends nothing: `runtime.setUninstallURL` opens https://anime4nerd.pages.dev/uninstalled?v=<version> after removal, and the popup's bug icon opens https://anime4nerd.pages.dev/report?v=<version>&b=firefox in a tab. Both are website forms that send only when the user presses send (see `PRIVACY.md`). Mention this in the notes to reviewer.
+- Privacy policy: paste the text of `PRIVACY.md` (AMO stores the policy text itself, not a link). The same policy is online at https://anime4nerd.com/privacy.
+- Data collection: the manifest declares `data_collection_permissions: { required: ["none"] }`, so AMO shows that the add-on collects no data. The add-on itself sends nothing: `runtime.setUninstallURL` opens https://anime4nerd.com/uninstalled?v=<version> after removal, and the popup's bug icon opens https://anime4nerd.com/report?v=<version>&b=firefox in a tab. Both are website forms that send only when the user presses send (see `PRIVACY.md`). Mention this in the notes to reviewer.
 - "This add-on is experimental": no. "Requires payment": no.
 - Compatibility: Firefox desktop 140+ only. The manifest has no `gecko_android` key and Android must stay unticked on upload: the add-on has never been tested on a phone (the smoke test covers desktop only).
 
@@ -115,8 +115,8 @@ INNERHTML (the validator's 5 warnings)
 No string from a web page reaches innerHTML.
 
 WEBSITE PAGES (the add-on itself sends nothing)
-- runtime.setUninstallURL opens https://anime4nerd.pages.dev/uninstalled?v=<version>.
-- The popup's bug icon links to https://anime4nerd.pages.dev/report?v=<version>&b=firefox.
+- runtime.setUninstallURL opens https://anime4nerd.com/uninstalled?v=<version>.
+- The popup's bug icon links to https://anime4nerd.com/report?v=<version>&b=firefox.
 Their optional forms send only what the user types (and screenshots they attach) when they press send.
 
 PERMISSIONS

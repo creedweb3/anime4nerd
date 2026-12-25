@@ -2,7 +2,7 @@
 // The extension only opens these pages; their forms send answers only when the user presses send.
 
 /** The project website. popup.html repeats it in its static fallback links. */
-export const SITE = 'https://anime4nerd.pages.dev';
+export const SITE = 'https://anime4nerd.com';
 // The site accepts only three-part versions; anything else (a four-part manifest version, say)
 // is left out of the link rather than rejected there.
 const VERSION = /^\d+\.\d+\.\d+$/;
