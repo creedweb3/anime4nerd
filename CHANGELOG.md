@@ -16,6 +16,10 @@
   denoising upscaler.
 
 ### Added
+- A one-time thank-you note for reaching 1,000 users. People who already had
+  the extension see it once after this update: an ASCII "1K" decodes over the
+  popup, then the note slides in. Close, Esc or the review link puts it away
+  for good; new installs never see it. Reduced motion skips the animation.
 - Shaders box in the popup's top bar, beside the mode: "auto" (the default,
   above), "hq" (VL, switching to M only when frames drop) or "fast" (always
   M). Picking hq or auto again brings VL back after a switch, as picking the

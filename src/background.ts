@@ -7,6 +7,7 @@
 // The content script guards against running twice.
 
 import { markUpdated, onWhatsNewChanged, pendingWhatsNew, restoreBadge } from './whats-new';
+import { markNote } from './thanks-note';
 import { RateAction, addWatch, applyAction, markReturning, updateRate } from './rate-prompt';
 import type { Message, Suggest } from './settings';
 import { addressBlocked, isMetadataHost, isPrivateHost } from './private-host';
@@ -43,6 +44,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   const version = chrome.runtime.getManifest().version;
   if (details.reason === 'update' && details.previousVersion !== version) await markUpdated(version).catch(() => {});
   if (details.reason === 'update') await markReturning().catch(() => {});
+  await markNote(details.reason).catch(() => {});
   const tabs = await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] });
   await Promise.allSettled(tabs.map((t) => (t.id ? injectTab(t.id) : Promise.resolve())));
 });

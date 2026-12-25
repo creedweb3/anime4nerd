@@ -170,6 +170,28 @@
     <div class="fit-list" id="fit-list" role="radiogroup" aria-label="screen fit"></div>
     <p class="fit-foot">Used in fullscreen. This tab only shows when your screen's shape doesn't match the video.</p>
   </section>
+  <!-- One-time 1k-users note (thanks-note.ts, popup-thanks.ts): over the whole popup until closed.
+       An ASCII "1K" plays on the canvas first, then the note slides in. -->
+  <div class="thanks-ov" id="thanks-ov" hidden>
+    <canvas class="thanks-ascii" id="thanks-ascii" aria-hidden="true"></canvas>
+    <section class="thanks" id="thanks" role="dialog" aria-modal="true" aria-labelledby="thanks-title" tabindex="-1">
+      <div class="thanks-top">a note from the dev<span class="thanks-badge">1k users</span></div>
+      <button type="button" class="thanks-x" id="thanks-x" data-tip="Close" aria-label="Close">✕</button>
+      <h2 class="thanks-title" id="thanks-title">You guys turned my side project into something real</h2>
+      <div class="thanks-body">
+        <p>Hey everyone,</p>
+        <p>Anime4Nerd started as a small side project. I never expected it to reach 1,000 users, let alone have so many of you stick around.</p>
+        <p>The early versions were rough: bugs, black screens, half-working features. You could have uninstalled it and moved on. Instead, you <b>stayed</b>. You reported bugs, tested fixes, and shared ideas that made it better than I could have alone. Honestly, most of what it is today came from you.</p>
+        <p>So, from the bottom of my heart: <b>thank you.</b> To everyone who left a review, filed a bug, or just kept using it through the rough patches: you're the reason this project is still alive.</p>
+        <p>I'm really grateful to be building this with all of you. 🫡</p>
+      </div>
+      <div class="thanks-sign">— creed</div>
+      <div class="thanks-row">
+        <button type="button" class="rate-done" id="thanks-close">close</button>
+        <a class="thanks-go" id="thanks-go" target="_blank" rel="noopener" draggable="false">leave a review</a>
+      </div>
+    </section>
+  </div>
   <div class="tip" id="tip" role="tooltip" hidden></div>
   <script src="popup.js"></script>
 </body>
