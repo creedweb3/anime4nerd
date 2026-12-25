@@ -1,6 +1,6 @@
 # Anime4Nerd — Privacy Policy
 
-_Last updated: 2026-11-21_
+_Last updated: 2026-12-25_
 
 **Short version: Anime4Nerd collects no personal data automatically. Everything runs inside your browser. The only way anything reaches us is an optional feedback or problem-report form on our website, and only when you fill it in and press send. What you type and the screenshots you attach can contain personal information if you include it, so please leave out anything private.**
 
@@ -19,6 +19,7 @@ At install your browser asks you to allow the extension on all websites. That is
 - **Settings** (chosen preset, line effects, upscale factor, which sites you switched on) are stored with the browser's extension storage. The preset, line effects and upscale factor may sync between your own browsers if you have Chrome sync or Firefox Sync turned on; the per-site switches stay on this device. The only other stored values are the version number of an update whose "what's new" note you have not seen yet, and the usage counts below. Nothing else is stored.
 - **Usage counts**: the total time upscaling has run and how many videos were upscaled for at least 10 minutes, plus which "rate it" card you last dismissed or answered, whether you clicked it or said you already rated, and whether you had the extension before these counts were added. These are numbers only: no titles, sites or addresses. They stay on this device (never synced, never sent) and are used only to show that card in the popup. Removing the extension deletes them.
 - **Performance numbers** (GPU time per frame, frame rate) are measured locally and shown in the popup. They are not recorded.
+- **Thank-you note**: whether the one-time 1,000-users note in the popup is waiting, was closed, or is not for you (installed after it), so it shows only once.
 - **Tickets**: whether you have sent a report from this browser (yes or no, nothing else), so the popup's bug icon can open your tickets. The extension never sees or sends your ticket codes.
 
 ## Data leaving your device
