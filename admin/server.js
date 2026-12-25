@@ -66,11 +66,11 @@ const BASE_HEADERS = {
   'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
 };
 const COMMON_CSP = "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
-// Fonts: the site's own JetBrains Mono from Google Fonts, as on every other page of the site.
-const FONTS = 'font-src https://fonts.gstatic.com';
-const LOGIN_CSP = (n) => `default-src 'none'; script-src 'nonce-${n}' ${TURNSTILE}; style-src 'nonce-${n}' https://fonts.googleapis.com; ${FONTS}; frame-src ${TURNSTILE}; img-src 'self'; ${COMMON_CSP}`;
+// Fonts: the site's own self-hosted JetBrains Mono (/assets/fonts), as on every other page.
+const FONTS = "font-src 'self'";
+const LOGIN_CSP = (n) => `default-src 'none'; script-src 'nonce-${n}' ${TURNSTILE}; style-src 'nonce-${n}'; ${FONTS}; frame-src ${TURNSTILE}; img-src 'self'; ${COMMON_CSP}`;
 // blob: shows thumbnails of screenshots picked for a reply before they are sent.
-const APP_CSP = (n) => `default-src 'none'; script-src 'nonce-${n}'; style-src 'nonce-${n}' https://fonts.googleapis.com; ${FONTS}; img-src 'self' blob:; ${COMMON_CSP}`;
+const APP_CSP = (n) => `default-src 'none'; script-src 'nonce-${n}'; style-src 'nonce-${n}'; ${FONTS}; img-src 'self' blob:; ${COMMON_CSP}`;
 
 const headers = (extra = {}) => ({ ...BASE_HEADERS, ...extra });
 const notFound = () => new Response('Not found', { status: 404, headers: headers({ 'content-type': 'text/plain; charset=utf-8' }) });
