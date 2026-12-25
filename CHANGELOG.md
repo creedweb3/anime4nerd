@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.6.1 (2026-12-25)
 
 ### Changed
 - The website moved to anime4nerd.com. The popup's bug and what's-new links

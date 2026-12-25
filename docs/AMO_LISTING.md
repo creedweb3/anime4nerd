@@ -92,7 +92,7 @@ would make that file differ from a reviewer's build.
 **Notes to reviewer (paste into the AMO field; AMO allows at most 3000 characters):**
 
 ```text
-Anime4Nerd 1.6.0 runs bloc97's Anime4K shaders (MIT, unchanged) over web <video> and manga reader page images with WebGL2. No remote code, no analytics, no accounts. Source attached; also https://github.com/creedweb3/anime4nerd. Full reviewer notes: docs/AMO_LISTING.md in the source archive.
+Anime4Nerd 1.6.1 runs bloc97's Anime4K shaders (MIT, unchanged) over web <video> and manga reader page images with WebGL2. No remote code, no analytics, no accounts. Source attached; also https://github.com/creedweb3/anime4nerd. Full notes: docs/AMO_LISTING.md.
 
 BUILD (Node 24, npm 11; any OS)
   npm ci
@@ -101,6 +101,7 @@ Output is dist-firefox/, identical file for file to the uploaded zip:
   unzip "Anime4Nerd firefox.zip" -d uploaded && diff -r uploaded dist-firefox
 esbuild bundles and minifies src/*.ts; .glsl shaders are bundled as text into gpu.js. Firefox manifest changes are in firefoxManifest() in build.mjs.
 
+NEW IN 1.6.1: only the website address (pages.dev -> anime4nerd.com, src/site-links.ts).
 NEW IN 1.6.0 (no new permissions, no new network requests)
 - Shaders setting (synced shaders: auto | hq | fast, src/settings.ts) picks Anime4K's VL or M networks; auto and hq switch to M when frames drop (src/content.ts). One more Anime4K .glsl (Upscale_Denoise_CNN_x2_M), unchanged like the others.
 - Tone sliders in the color tab (math in src/color.ts).
@@ -117,7 +118,7 @@ No string from a web page reaches innerHTML.
 WEBSITE PAGES (the add-on itself sends nothing)
 - runtime.setUninstallURL opens https://anime4nerd.com/uninstalled?v=<version>.
 - The popup's bug icon links to https://anime4nerd.com/report?v=<version>&b=firefox.
-Their optional forms send only what the user types (and screenshots they attach) when they press send.
+Their optional forms send only what the user types (and attached screenshots) on send.
 
 PERMISSIONS
 - storage: settings, per-site on/off, color profiles, local usage counts for a "rate it" card. Never sent.
