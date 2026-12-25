@@ -28,7 +28,7 @@ Switch it on for any web video and every frame is restored and upscaled 2× to 8
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/store/anime4nerd-3-manga.png" alt="Manga mode"><br><b>Manga mode.</b> Manga reader pages upscaled once per chapter, with a page map. <kbd>Alt</kbd>+<kbd>M</kbd> shows the originals.</td>
-<td width="50%" valign="top"><img src="docs/store/anime4nerd-4-color.png" alt="Color controls"><br><b>Color controls.</b> Ten controls in VLC's units, five ready-made looks and your own profiles, also in the fullscreen menu.</td>
+<td width="50%" valign="top"><img src="docs/store/anime4nerd-4-color.png" alt="Color controls"><br><b>Color controls.</b> Fourteen controls (VLC's units where VLC has them), five ready-made looks and your own profiles; the fullscreen menu switches profiles.</td>
 </tr>
 </table>
 

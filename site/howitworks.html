@@ -187,12 +187,12 @@
     <div class="rail">
       <div class="phead"><span>06 · colour grading</span></div>
       <h2>Graded at the end.</h2>
-      <p class="intro">New in 1.3.0. Ten controls, five included looks and your own profiles, also on videos you don't upscale.</p>
+      <p class="intro">Fourteen controls, five included looks and your own profiles, also on videos you don't upscale.</p>
     </div>
     <div class="body">
       <div class="panel">
         <h3>The controls</h3>
-        <p>Brightness, contrast, saturation, gamma, hue and grain use <strong>VLC's own units</strong>, so a value you know from VLC's Video Effects means the same here. Vibrance, temperature, tint and deband are added on top.</p>
+        <p>Brightness, contrast, saturation, gamma, hue and grain use <strong>VLC's own units</strong>, so a value you know from VLC's Video Effects means the same here. Vibrance, temperature, tint and deband are added on top, and so are blacks, shadows, highlights and whites (new in 1.6.0): a tone curve on brightness, as in photo editors, that moves one part of the range and leaves the rest.</p>
         <h3>Where it runs</h3>
         <p>Colour is applied in the final draw to the canvas. That pass runs in full every frame, so moving a slider takes effect at once. Only turning deband on from zero rebuilds the chain, because it adds a pass. The math is VLC's adjust filter on BT.709 YUV:</p>
         <code class="formula">Y' = (C·(Y − 0.5) + 0.5 + (B − 1)) ^ (1/G)
