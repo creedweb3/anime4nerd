@@ -750,15 +750,22 @@
     }, { threshold: .3 }).observe(box);
   })();
 
-  // Color section: the picture beside the popup follows its color values. CSS filters only
+  // Color section: the picture beside the popup shows what the extension would draw. With the
+  // video's switch on it is the upscaled frame, off the original; colors apply while their switch
+  // is on, to the original only with "also use colors when not upscaled". CSS filters only
   // approximate the extension's shader (brightness, contrast, saturation with vibrance, hue, and a
   // warm or cool tint for temperature).
   (function () {
     var box = document.getElementById('color-pop'), pic = document.getElementById('color-pic');
     if (!box || !pic) return;
-    var img = pic.querySelector('img'), warm = pic.querySelector('.warm');
+    var img = pic.querySelector('img'), warm = pic.querySelector('.warm'), label = pic.querySelector('.phead span');
+    var AFTER = 'assets/frame-after.png', BEFORE = 'assets/frame-before.png';
+    new Image().src = BEFORE; // no blank flash on the first switch
     box.addEventListener('popcolor', function (e) {
-      var on = e.detail.on, v = e.detail.v || {};
+      var up = e.detail.upscaled !== false;
+      if (img.getAttribute('src') !== (up ? AFTER : BEFORE)) img.setAttribute('src', up ? AFTER : BEFORE);
+      var on = e.detail.on && (up || !!e.detail.always), v = e.detail.v || {};
+      label.textContent = 'preview · ' + (up ? 'upscaled' : 'original') + (on ? ' · colors' : '');
       var n = function (k, d) { return on && typeof v[k] === 'number' ? v[k] : d; };
       var sat = n('saturation', 1) * (1 + (n('vibrance', 1) - 1) * 0.5);
       img.style.filter = 'brightness(' + n('brightness', 1) + ') contrast(' + n('contrast', 1) + ') saturate(' + sat + ') hue-rotate(' + n('hue', 0) + 'deg)';
