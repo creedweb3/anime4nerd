@@ -756,7 +756,7 @@ async function refresh() {
     // Without GPU timing (Firefox) the chip shows the frame rate drawn instead.
     const drawn = list.find((x) => x.v.enabled && x.v.playing && x.v.stats && !x.v.stats.timerSupported && x.v.stats.fps > 0)?.v.stats;
     const perPage = reading && reader && mangaOn() && manga!.s.on ? pageTime(manga!.s) : null;
-    gpuChip.textContent = perPage !== null ? `${fmtTime(perPage)} / page`
+    gpuChip.textContent = perPage !== null ? `${fmtTime(perPage)}/page`
       : gpuMs !== null ? `gpu ${gpuMs.toFixed(1)} ms` : drawn ? `${drawn.fps.toFixed(0)} fps` : paused ? 'paused' : 'gpu —';
     gpuChip.classList.toggle('on', perPage !== null || gpuMs !== null || !!drawn);
     fitViewport();

@@ -83,7 +83,7 @@ body::-webkit-scrollbar-thumb { border-width: 3px 3px 3px 0; }
   font-size: 10px;
   white-space: nowrap;
 }
-.chip.grow { flex: 1; }
+.chip.grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* shrinks (ellipsis as a last resort) before anything is pushed past the header's end */
 .chip.on { color: var(--on); border-color: var(--line2); }
 .chip.bug { display: flex; align-items: center; padding: 3px 6px; text-decoration: none; }
 .chip.bug:hover { color: var(--fg); border-color: var(--line2); }
@@ -116,7 +116,7 @@ body::-webkit-scrollbar-thumb { border-width: 3px 3px 3px 0; }
   left: -1px;
   z-index: 10;
   width: max-content;
-  max-width: 170px;
+  max-width: 260px; /* room for the longest row (the shader list: ~200px); no row may be wider than its list */
   margin-top: 7px; /* its top edge lies on the first panel's top line; its left edge on the chip's and the panel's */
   padding: 2px;
   border: 1px solid var(--line2);
