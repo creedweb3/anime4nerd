@@ -178,8 +178,8 @@ function dropdown(chip: HTMLElement, btn: HTMLButtonElement, key: string, pick: 
 
   function paint(v: string) {
     btn.value = v;
-    if (btn.textContent !== v) btn.textContent = v;
     for (const o of opts) o.setAttribute('aria-selected', String(valueOf(o) === v));
+    labelChips();
   }
   function setActive(i: number) {
     active = Math.max(0, Math.min(opts.length - 1, i));
@@ -254,6 +254,24 @@ const netDropdown = dropdown($('#netChip'), $<HTMLButtonElement>('#net'), 'net',
   (v) => { if (v !== 'fast') void liftLoadCap().catch(() => {}); });
 const dropdowns = [modeDropdown, netDropdown];
 function paintMode(m: Mode) { modeDropdown.paint(m); }
+
+/**
+ * Each chip shows its value; when both say "auto" the shaders chip says "shaders" instead, so the
+ * two can be told apart. Looked up by id: the first paint runs while the dropdowns are being made.
+ */
+function labelChips() {
+  const mode = document.getElementById('mode') as HTMLButtonElement;
+  const net = document.getElementById('net') as HTMLButtonElement;
+  const netText = mode.value === 'auto' && net.value === 'auto' ? 'shaders' : net.value;
+  for (const [b, t] of [[mode, mode.value], [net, netText]] as const) if (t && b.textContent !== t) b.textContent = t;
+  fitHeader();
+}
+
+/** The clock steps aside when the header row is full (the gpu chip would be cut to an ellipsis). */
+function fitHeader() {
+  clockEl.hidden = false;
+  if (clockEl.isConnected && gpuChip.scrollWidth > gpuChip.clientWidth + 1) clockEl.hidden = true;
+}
 
 // A press outside an open list only closes it: caught before any button sees it (capture
 // phase), and its click is swallowed, so the control under the dimmed popup does not fire.
@@ -759,6 +777,7 @@ async function refresh() {
     gpuChip.textContent = perPage !== null ? `${fmtTime(perPage)}/page`
       : gpuMs !== null ? `gpu ${gpuMs.toFixed(1)} ms` : drawn ? `${drawn.fps.toFixed(0)} fps` : paused ? 'paused' : 'gpu —';
     gpuChip.classList.toggle('on', perPage !== null || gpuMs !== null || !!drawn);
+    fitHeader();
     fitViewport();
   } finally {
     refreshing = false;
