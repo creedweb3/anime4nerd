@@ -10,7 +10,7 @@
 // At most 6 codes a request: each costs up to 7 KV operations, and a Free-plan request may make
 // at most 50. Clients send larger lists in batches.
 import { Rejected, kvCall, logOutcome, readCapped, reply } from './send.js';
-import { markOf, merged, normCode, publicView, sideFrom, ticketKey, unseenCount } from '../../server/tickets.js';
+import { markOf, merged, normCode, publicView, sideExtras, sideFrom, ticketKey, unseenCount, withReactions } from '../../server/tickets.js';
 
 const MAX_BODY = 4096;
 export const MAX_CODES = 6;
@@ -40,7 +40,10 @@ async function readOne(kv, raw, seen) {
     await kvCall(() => kv.put(`seen:${key}`, '', { metadata: { ts: Date.now() } }));
     unseen = 0;
   }
-  return publicView(code, answer, markOf(mark.metadata, done !== null), merged(sideFrom(mine.value, 'u'), ourMsgs), unseen);
+  const uR = sideExtras(mine.value).r;
+  const aR = sideExtras(ours.value).r ?? {};
+  const msgs = withReactions(merged(sideFrom(mine.value, 'u'), ourMsgs), uR, aR);
+  return publicView(code, answer, markOf(mark.metadata, done !== null), msgs, unseen, aR.u0);
 }
 
 export async function handle(request, env) {

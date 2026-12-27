@@ -11,6 +11,10 @@
 //   msgu:<kind>:<id>       the reporter's messages, value {"m":[{t,at,ts,s?}]}, metadata {n, ts}
 //   msga:<kind>:<id>       our messages, same shape; ours may also carry e (when last edited, ms),
 //                          and an unsent one is kept as {x:1,at,ts} so later numbers don't shift
+//                          Each side's value may also hold r, that side's reactions to the other
+//                          side's messages: {"a3":"heart"} (the reporter on our 3rd message) or
+//                          {"u2":"up","u0":"check"} (us on their 2nd message, or u0: their report),
+//                          and the reporter's holds q {d, n}: reactions written that day (a cap)
 //   seen:<kind>:<id>       metadata {ts}: when the reporter last read the ticket
 //   rshot:<id>:<k>:<i>     JPEG i (1-3) of the reporter's k-th message (60-day TTL)
 //   ashot:<id>:<k>:<i>     JPEG i (1-3) of our k-th message (60-day TTL), shown via /api/shot
@@ -85,17 +89,55 @@ export function sideFrom(raw, f) {
   }
 }
 
+// Reactions: one per side per message; a new one replaces the old, '' takes it back.
+export const REACTIONS = ['up', 'heart', 'check', 'smile', 'yay'];
+export const REACTIONS_PER_TICKET_PER_DAY = 30; // the reporter's, each one KV write
+
+// What a side's value keeps besides its messages: its reactions (r) and the reporter's daily count (q).
+export function sideExtras(raw) {
+  if (raw === null || raw === undefined) return {};
+  try {
+    const { r, q } = JSON.parse(raw) ?? {};
+    const out = {};
+    if (r && typeof r === 'object' && !Array.isArray(r)) {
+      const kept = Object.entries(r).filter(([to, x]) => /^[au]\d{1,2}$/.test(to) && REACTIONS.includes(x));
+      if (kept.length) out.r = Object.fromEntries(kept);
+    }
+    if (q && typeof q.d === 'string' && Number.isInteger(q.n)) out.q = { d: q.d, n: q.n };
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+// The extras after setting (or, with '', taking back) one reaction.
+export function withReaction(extras, to, x) {
+  const r = { ...extras.r };
+  if (x) r[to] = x;
+  else delete r[to];
+  const { r: _old, ...rest } = extras;
+  return Object.keys(r).length ? { ...rest, r } : rest;
+}
+
 const stored = ({ t, at, ts, s, e, gone }) => (gone ? { x: 1, at, ts } : { t, at, ts, ...(s ? { s } : {}), ...(e ? { e } : {}) });
 
 // The value and metadata to store for one side. n counts every slot (unsent ones too, so the
 // thread cap and message numbers hold); ts is the newest message still shown.
-export function sideValue(side) {
+// extras (sideExtras) ride along unchanged: rewriting messages never drops reactions.
+export function sideValue(side, extras = {}) {
   const live = side.filter((m) => !m.gone);
-  return { value: JSON.stringify({ m: side.map(stored) }), metadata: { n: side.length, ts: live.length ? Math.max(...live.map((m) => m.ts)) : 0 } };
+  return { value: JSON.stringify({ m: side.map(stored), ...(extras.r ? { r: extras.r } : {}), ...(extras.q ? { q: extras.q } : {}) }), metadata: { n: side.length, ts: live.length ? Math.max(...live.map((m) => m.ts)) : 0 } };
 }
 
 // The value and metadata to store after adding one message to a side.
-export const withMessage = (side, msg) => sideValue([...side, msg]);
+export const withMessage = (side, msg, extras) => sideValue([...side, msg], extras);
+
+// Each message with the other side's reaction to it (rx). uR/aR: the reporter's and our reactions.
+export const withReactions = (msgs, uR = {}, aR = {}) =>
+  msgs.map((m) => {
+    const rx = m.f === 'a' ? uR[`a${m.k}`] : aR[`u${m.k}`];
+    return rx ? { ...m, rx } : m;
+  });
 
 // Both sides in time order (the reporter's first on a tie: they wrote what we answered).
 export function merged(mine, ours) {
@@ -118,12 +160,13 @@ export function threadSummary(uMeta, aMeta, seenMeta) {
   return { n: nu + na, last: uts >= ats && nu ? 'u' : 'a', seen: !na || Math.max(uts, Number(seenMeta?.ts) || 0) >= ats };
 }
 
-// Messages as clients see them: who, text, minute, screenshot count, and for our messages with
-// screenshots the message number /api/shot needs to fetch them; e: 1 marks one we edited.
-export const shown = (msgs) => msgs.map(({ f, t, at, s, k, e }) => ({ f, t, at, ...(s ? { s } : {}), ...(s && f === 'a' ? { k } : {}), ...(e ? { e: 1 } : {}) }));
+// Messages as clients see them: who, text, minute, screenshot count, for our messages the number
+// /api/shot and /api/react need; e: 1 marks one we edited, rx the other side's reaction.
+export const shown = (msgs) => msgs.map(({ f, t, at, s, k, e, rx }) => ({ f, t, at, ...(s ? { s } : {}), ...(f === 'a' ? { k } : {}), ...(e ? { e: 1 } : {}), ...(rx ? { rx } : {}) }));
 
 // What the reporter sees: their own answer, the status, and the conversation. Never the private note.
-export function publicView(code, answerRaw, mark, msgs, unseen) {
+// noteRx: our reaction to their report itself.
+export function publicView(code, answerRaw, mark, msgs, unseen, noteRx) {
   let a = {};
   try {
     a = JSON.parse(answerRaw) ?? {};
@@ -142,6 +185,7 @@ export function publicView(code, answerRaw, mark, msgs, unseen) {
     since: mark.since,
     closed: mark.archived,
     msgs: shown(msgs),
+    ...(noteRx ? { noteRx } : {}),
     unseen,
   };
 }
