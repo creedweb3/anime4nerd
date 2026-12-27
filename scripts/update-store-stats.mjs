@@ -1,6 +1,7 @@
 // Keeps the rating numbers current: reads the rating, rating count and users from the Chrome Web
-// Store listing and writes them into every data-stat element of docs/readme/cards.html and
-// site/index.html, and the README's alt text. When the card changed it renders
+// Store listing, and the number of written reviews (all languages) from the store's reviews list,
+// and writes them into every data-stat element of docs/readme/cards.html and site/index.html, and
+// the README's alt text. When the card changed it renders
 // docs/readme/hdr-proof-{dark,light}.png again.
 // Run daily by .github/workflows/store-stats.yml; by hand: node scripts/update-store-stats.mjs
 //
@@ -17,7 +18,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CARDS = join(ROOT, 'docs/readme/cards.html');
 const README = join(ROOT, 'README.md');
 const SITE = join(ROOT, 'site/index.html');
-const LISTING = 'https://chromewebstore.google.com/detail/anime4nerd/kblnmcdmlgeidaclnhjmcffefmkehkpm?hl=en';
+const LISTING_ID = 'kblnmcdmlgeidaclnhjmcffefmkehkpm';
+const LISTING = `https://chromewebstore.google.com/detail/anime4nerd/${LISTING_ID}?hl=en`;
 
 // The listing page as text, in English so the words match.
 async function listing() {
@@ -39,6 +41,25 @@ function parse(html) {
     // The store rounds past 1,000 ("1K"): show it as at least that many.
     users: /[KM]$/.test(users) ? `${users}+` : users,
   };
+}
+
+// Written reviews in every language. The reviews page lists only those in the page's language and
+// switches with script, so this asks the store's own reviews request (the one that page sends for
+// "All languages") for one large page and counts the entries that have text.
+const REVIEWS_PAGE = 500;
+async function writtenReviews() {
+  const req = JSON.stringify([[['x1DgCd', JSON.stringify([LISTING_ID, [REVIEWS_PAGE], 2, null, null, ['all']]), null, 'generic']]]);
+  const res = await fetch('https://chromewebstore.google.com/_/ChromeWebStoreConsumerFeUi/data/batchexecute?rpcids=x1DgCd&hl=en', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded;charset=UTF-8', 'user-agent': 'Mozilla/5.0 (X11; Linux x86_64)' },
+    body: new URLSearchParams({ 'f.req': req }),
+  });
+  if (!res.ok) throw new Error(`reviews list: HTTP ${res.status}`);
+  const line = (await res.text()).split('\n').find((l) => l.startsWith('[["wrb.fr"'));
+  const items = line && JSON.parse(JSON.parse(line)[0][2] ?? 'null')?.[1];
+  if (!Array.isArray(items)) throw new Error('reviews list changed');
+  if (items.length >= REVIEWS_PAGE) throw new Error(`more than ${REVIEWS_PAGE} reviews: page through them`);
+  return items.filter((r) => typeof r?.[3] === 'string' && r[3].trim()).length;
 }
 
 async function render() {
@@ -73,12 +94,13 @@ async function render() {
   }
 }
 
-const stats = parse(await listing());
+const stats = { ...parse(await listing()), reviews: await writtenReviews() };
 const set = (html, key, value) => html.replace(new RegExp(`(data-stat="${key}">)[^<]*`, 'g'), `$1${value}`);
 const withStats = (html) => [
   ['rating', stats.rating],
   ['ratings', `${stats.ratings} rating${stats.ratings === 1 ? '' : 's'}`],
   ['users', stats.users],
+  ['reviews', `${stats.reviews} written review${stats.reviews === 1 ? '' : 's'}`],
 ].reduce((h, [key, value]) => set(h, key, value), html);
 const cards = readFileSync(CARDS, 'utf8');
 const next = withStats(cards);
@@ -87,7 +109,7 @@ const nextSite = withStats(site);
 const readme = readFileSync(README, 'utf8');
 const usersAlt = stats.users.replace(/^(\d+)K\+$/, (_, n) => `${n},000+`);
 const nextReadme = readme.replace(/alt="Rated [^"]* · MIT, open source"/, `alt="Rated ${stats.rating} out of 5 from ${stats.ratings} ratings · ${usersAlt} users · MIT, open source"`);
-console.log(`store: ${stats.rating} from ${stats.ratings} ratings, ${stats.users} users`);
+console.log(`store: ${stats.rating} from ${stats.ratings} ratings, ${stats.users} users, ${stats.reviews} written reviews`);
 if (nextSite !== site) {
   writeFileSync(SITE, nextSite);
   console.log('updated the website');
