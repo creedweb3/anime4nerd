@@ -113,7 +113,6 @@ NEW IN 1.6.1: only the website address (pages.dev -> anime4nerd.com, src/site-li
 NEW IN 1.6.0 (no new permissions, no new network requests)
 - Shaders setting (auto | hq | fast, src/settings.ts) picks Anime4K's VL or M networks; auto and hq switch to M when frames drop. One more unchanged Anime4K .glsl (Upscale_Denoise_CNN_x2_M).
 - Tone sliders in the color tab (math in src/color.ts).
-- One-time thank-you note in the popup: one storage.local key (src/thanks-note.ts), drawn with DOM calls and a canvas, no innerHTML.
 - HDR output is Chrome-only; the Firefox build never starts it (__FIREFOX__, src/hdr-support.ts).
 Validator warning "dom.openOrClosedShadowRoot is not supported": a Chromium-only fallback. Firefox takes element.openOrClosedShadowRoot first, so that call never runs in Firefox.
 
