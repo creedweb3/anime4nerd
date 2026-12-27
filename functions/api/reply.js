@@ -9,7 +9,7 @@ import {
   Rejected, SHOTS_PER_DAY, SHOTS_PER_VISITOR, SHOT_TTL, checkShotShape, cleanText, count, decodeShot,
   ipBucket, kvCall, logOutcome, readCapped, reply, setCount, sha256Hex, verifyTurnstile,
 } from './send.js';
-import { MAX_MSGS, MAX_REPORTER_TEXT, markMetadata, markOf, normCode, sideFrom, ticketKey, withMessage } from '../../server/tickets.js';
+import { MAX_MSGS, MAX_REPORTER_TEXT, markMetadata, markOf, normCode, sideExtras, sideFrom, ticketKey, withMessage } from '../../server/tickets.js';
 
 const MAX_BODY = 1_050_000; // three screenshots, as on /api/send
 const MAX_TOKEN = 2048;
@@ -107,7 +107,7 @@ export async function handle(request, env, fetchFn = fetch) {
 
     // Only the reporter's own key is written: our replies live in msga: and can't be overwritten.
     // Writing back also counts as having read everything before it (server/tickets.js unseenCount).
-    const next = withMessage(myMsgs, { t: text, at: minute, ts: Date.now(), ...(kept.length ? { s: kept.length } : {}) });
+    const next = withMessage(myMsgs, { t: text, at: minute, ts: Date.now(), ...(kept.length ? { s: kept.length } : {}) }, sideExtras(mine));
     await kvCall(() => kv.put(`msgu:${key}`, next.value, { metadata: next.metadata }));
     // Still broken after a fix: the ticket opens again, keeping the admin's note, star and so on.
     if (status.status === 'done') {

@@ -25,7 +25,7 @@ import {
   PER_KIND_PER_DAY, Rejected, SHOTS_PER_DAY, SHOT_TTL, checkShotShape, decodeShot, ipBucket, readCapped, sha256Hex, verifyTurnstile,
 } from '../functions/api/send.js';
 import { b64url, isPasswordHash, sameBytes, verifyPassword } from './password.js';
-import { MAX_ADMIN_TEXT, MAX_MSGS, STATUSES, markMetadata, markOf, merged, sideFrom, sideValue, threadSummary, withMessage } from '../server/tickets.js';
+import { MAX_ADMIN_TEXT, MAX_MSGS, STATUSES, markMetadata, REACTIONS, markOf, merged, sideExtras, sideFrom, sideValue, threadSummary, withMessage, withReaction, withReactions } from '../server/tickets.js';
 
 export const SESSION_COOKIE = '__Host-a4n_admin';
 const SESSION_SECONDS = 12 * 60 * 60;
@@ -292,7 +292,10 @@ async function answer(env, url) {
     shots: int(a.shots, 3), shotsDropped: int(a.shotsDropped, 3), memo: str(memo, MAX_MEMO),
     // k: the message's number on its side, which names its screenshots (rshot:/ashot:<id>:<k>:<i>)
     // and, for ours, which one to edit or unsend. e: when we last edited it (ms).
-    msgs: merged(sideFrom(mine, 'u'), sideFrom(ours, 'a')).map(({ f, t, at, s, k, e }) => ({ f, t, at, ...(s || f === 'a' ? { k } : {}), ...(s ? { s } : {}), ...(e ? { e } : {}) })),
+    // rx: the other side's reaction to the message; noteRx: ours to their report.
+    msgs: withReactions(merged(sideFrom(mine, 'u'), sideFrom(ours, 'a')), sideExtras(mine).r, sideExtras(ours).r)
+      .map(({ f, t, at, s, k, e, rx }) => ({ f, t, at, k, ...(s ? { s } : {}), ...(e ? { e } : {}), ...(rx ? { rx } : {}) })),
+    ...(sideExtras(ours).r?.u0 ? { noteRx: sideExtras(ours).r.u0 } : {}),
   });
 }
 
@@ -363,9 +366,10 @@ async function replyTo(request, env, url) {
     await kvCall(() => kv.put(`ashot:${id}:${ourMsgs.length + 1}:${i + 1}`, bytes, { expirationTtl: SHOT_TTL, metadata: { contentType: 'image/jpeg' } }));
   }
   // Only our own key is written: the reporter's messages live in msgu: and can't be overwritten.
-  const next = withMessage(ourMsgs, { t: text, at: `${new Date().toISOString().slice(0, 16)}Z`, ts: Date.now(), ...(shots.length ? { s: shots.length } : {}) });
+  const next = withMessage(ourMsgs, { t: text, at: `${new Date().toISOString().slice(0, 16)}Z`, ts: Date.now(), ...(shots.length ? { s: shots.length } : {}) }, sideExtras(ours));
   await kvCall(() => kv.put(`msga:${key}`, next.value, { metadata: next.metadata }));
-  return done();
+  // The new message's number, so the page can offer edit and unsend on it without a reload.
+  return json(200, { k: ourMsgs.length + 1 });
 }
 
 // Our k-th message, still shown, from the ticket's stored conversation.
@@ -376,7 +380,7 @@ async function ourMessage(kv, key, k) {
   const side = sideFrom(ours, 'a');
   const msg = side.find((m) => m.k === k);
   if (!msg || msg.gone) reject(404, 'no_message');
-  return { side, msg, id: key.slice(key.indexOf(':') + 1) };
+  return { side, msg, id: key.slice(key.indexOf(':') + 1), extras: sideExtras(ours) };
 }
 
 // Replaces the text and screenshots of one of our messages. keep lists the screenshots to keep
@@ -393,7 +397,7 @@ async function edit(request, env, url) {
   shotText.forEach(checkShotShape);
   if (!text && !keep.length && !shotText.length) reject(400, 'bad_text');
   const kv = env.FEEDBACK;
-  const { side, msg, id } = await ourMessage(kv, key, input.k);
+  const { side, msg, id, extras } = await ourMessage(kv, key, input.k);
   if (!keep.every((i) => Number.isInteger(i) && i >= 1 && i <= (msg.s ?? 0)) || new Set(keep).size !== keep.length) reject(400, 'bad_keep');
   // Every kept picture is read before any is written: keeping 2 alone moves it to slot 1.
   const kept = await Promise.all(keep.map((i) => kvCall(() => kv.get(`ashot:${id}:${msg.k}:${i}`, 'arrayBuffer'))));
@@ -407,7 +411,7 @@ async function edit(request, env, url) {
   }
   for (let i = shots.length + 1; i <= (msg.s ?? 0); i++) await kvCall(() => kv.delete(`ashot:${id}:${msg.k}:${i}`));
   const { s: _s, ...rest } = msg;
-  const next = sideValue(side.map((m) => (m === msg ? { ...rest, t: text, e: Date.now(), ...(shots.length ? { s: shots.length } : {}) } : m)));
+  const next = sideValue(side.map((m) => (m === msg ? { ...rest, t: text, e: Date.now(), ...(shots.length ? { s: shots.length } : {}) } : m)), extras);
   await kvCall(() => kv.put(`msga:${key}`, next.value, { metadata: next.metadata }));
   return done();
 }
@@ -420,10 +424,29 @@ async function unsend(request, env, url) {
   const input = await readJson(request, ['key', 'k']);
   const key = answerKey(input.key);
   const kv = env.FEEDBACK;
-  const { side, msg, id } = await ourMessage(kv, key, input.k);
-  const next = sideValue(side.map((m) => (m === msg ? { ...m, gone: true } : m)));
+  const { side, msg, id, extras } = await ourMessage(kv, key, input.k);
+  const next = sideValue(side.map((m) => (m === msg ? { ...m, gone: true } : m)), extras);
   await kvCall(() => kv.put(`msga:${key}`, next.value, { metadata: next.metadata }));
   for (let i = 1; i <= (msg.s ?? 0); i++) await kvCall(() => kv.delete(`ashot:${id}:${msg.k}:${i}`));
+  return done();
+}
+
+// Our reaction to one of the reporter's messages (to "u<k>") or to their report ("u0"); '' takes
+// it back. Stored with our own messages, so only our key is written. The reporter sees it on their
+// ticket page; it does not count as a new message.
+async function react(request, env, url) {
+  checkPost(request, url);
+  const input = await readJson(request, ['key', 'to', 'r']);
+  const key = answerKey(input.key);
+  if (typeof input.to !== 'string' || !/^u\d{1,2}$/.test(input.to)) reject(400, 'bad_message');
+  if (input.r !== '' && !REACTIONS.includes(input.r)) reject(400, 'bad_reaction');
+  const kv = env.FEEDBACK;
+  const [answer, mine, ours] = await Promise.all([kvCall(() => kv.get(key)), kvCall(() => kv.get(`msgu:${key}`)), kvCall(() => kv.get(`msga:${key}`))]);
+  if (answer === null) reject(404, 'not_found');
+  const k = Number(input.to.slice(1));
+  if (k > 0 && !sideFrom(mine, 'u').some((m) => m.k === k)) reject(404, 'no_message');
+  const next = sideValue(sideFrom(ours, 'a'), withReaction(sideExtras(ours), input.to, input.r));
+  await kvCall(() => kv.put(`msga:${key}`, next.value, { metadata: next.metadata }));
   return done();
 }
 
@@ -469,6 +492,7 @@ export async function handleAdmin(request, env, ui, fetchFn = fetch) {
     if (method === 'POST' && path === '/admin/api/reply') return await replyTo(request, env, url);
     if (method === 'POST' && path === '/admin/api/edit') return await edit(request, env, url);
     if (method === 'POST' && path === '/admin/api/unsend') return await unsend(request, env, url);
+    if (method === 'POST' && path === '/admin/api/react') return await react(request, env, url);
     if (method === 'POST' && path === '/admin/api/delete') return await remove(request, env, url);
     return notFound();
   } catch (e) {
