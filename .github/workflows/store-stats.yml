@@ -1,6 +1,6 @@
-# Daily: refreshes the README's rating line (rating, ratings, users) from the Chrome Web Store
-# and commits only when a number changed. Free: Actions minutes aren't counted on public repos. The commit carries
-# [CF-Pages-Skip], and Cloudflare's build watch paths skip README and docs changes anyway.
+# Daily: refreshes the rating numbers (rating, ratings, users) in the README and on the website
+# from the Chrome Web Store, and commits only when a number changed. Free: Actions minutes aren't
+# counted on public repos. Cloudflare's build watch paths rebuild the site only when site/ changed.
 name: store stats
 
 on:
@@ -35,10 +35,10 @@ jobs:
         run: node scripts/update-store-stats.mjs
       - name: Commit if anything changed
         run: |
-          if git diff --quiet -- README.md docs/readme; then echo "no change"; exit 0; fi
+          if git diff --quiet -- README.md docs/readme site/index.html; then echo "no change"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add README.md docs/readme/cards.html docs/readme/hdr-proof-dark.png docs/readme/hdr-proof-light.png
-          git commit -m "docs(readme): store stats [CF-Pages-Skip]"
+          git add README.md docs/readme/cards.html docs/readme/hdr-proof-dark.png docs/readme/hdr-proof-light.png site/index.html
+          git commit -m "chore: store stats"
           git pull --rebase origin "$GITHUB_REF_NAME"
           git push origin "HEAD:$GITHUB_REF_NAME"
