@@ -77,6 +77,19 @@
   .msg .pics { display: flex; flex-wrap: wrap; gap: 8px; }
   .msg .pics a { display: block; width: 160px; height: 90px; border: 1px solid var(--line2); background: #000; cursor: zoom-in; }
   .msg .pics img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  /* Reactions: one per side per message, as small icon boxes; the picker is a row of the same boxes. */
+  .msg { position: relative; }
+  .rx-row { display: flex; gap: 6px; }
+  .rx, .rx-pick button { display: inline-grid; place-items: center; width: 34px; height: 26px; border: 1px solid var(--line2); background: var(--bg); color: var(--fg); padding: 0; cursor: pointer; }
+  .rx[disabled] { cursor: default; color: var(--dim); }
+  .rx:not([disabled]):hover, .rx-pick button:hover, .rx-pick button:focus-visible, .rx-pick button.on { border-color: var(--on); color: var(--on); outline: none; }
+  .rx svg, .rx-pick svg, .rx-add svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .rx-pick { display: flex; gap: 4px; flex-wrap: wrap; } /* in the message's own flow: never covers another */
+  .rx-add { background: none; border: 0; padding: 0; color: var(--faint); cursor: pointer; opacity: 0; }
+  .msg:hover .rx-add, .msg:focus-within .rx-add, .rx-add:focus-visible { opacity: 1; }
+  @media (hover: none) { .rx-add { opacity: 1; } }
+  .rx-add:hover, .rx-add:focus-visible { color: var(--on); outline: none; }
+  .msg .who .side { display: inline-flex; gap: 10px; align-items: center; }
   .ev { justify-self: center; display: inline-flex; align-items: center; gap: 8px; color: var(--faint); font-size: 11px; }
   .ev::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--c, var(--faint)); }
   .closed { margin-top: 22px; border: 1px solid var(--line2); border-left: 2px solid var(--c); background: var(--bg); padding: 12px 14px; display: grid; gap: 4px; }
@@ -350,14 +363,100 @@
       return row;
     };
 
-    var message = function (from, text, at, shots, code, k, edited) {
+    // ---------- reactions ----------
+    // One per side per message: yours on our messages, ours on yours (and on your report). Icons
+    // are drawn from fixed path data, never from anything the server sends.
+    var RX = [
+      ['up', 'Thanks', ['M7 11v8a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1v-7a1 1 0 0 1 1 -1h3a4 4 0 0 0 4 -4v-1a2 2 0 0 1 4 0v5h3a2 2 0 0 1 2 2l-1 5a2 3 0 0 1 -2 2h-7a3 3 0 0 1 -3 -3']],
+      ['heart', 'Love', ['M19.5 12.572l-7.5 7.428l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572']],
+      ['check', 'Fixed', ['M5 12l5 5l10 -10']],
+      ['smile', 'Happy', ['M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0', 'M9 10l.01 0', 'M15 10l.01 0', 'M9.5 15a3.5 3.5 0 0 0 5 0']],
+      ['yay', 'Yay', ['M4 5h2', 'M5 4v2', 'M11.5 4l-.5 2', 'M18 5h2', 'M19 4v2', 'M15 9l-1 1', 'M18 13l2 -.5', 'M18 19h2', 'M19 18v2', 'M14 16.518l-6.518 -6.518l-4.39 9.58a1 1 0 0 0 1.329 1.329l9.579 -4.39z']],
+    ];
+    var RX_ADD = ['M20.985 12.528a9 9 0 1 0 -8.45 8.456', 'M16 19h6', 'M19 16v6', 'M9 10h.01', 'M15 10h.01', 'M9.5 15c.658 .64 1.56 1 2.5 1s1.842 -.36 2.5 -1'];
+    var SVG = 'http://www.w3.org/2000/svg';
+    var icon = function (paths) {
+      var svg = document.createElementNS(SVG, 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('aria-hidden', 'true');
+      paths.forEach(function (d) { var p = document.createElementNS(SVG, 'path'); p.setAttribute('d', d); svg.append(p); });
+      return svg;
+    };
+    var rxOf = function (id) { return RX.filter(function (x) { return x[0] === id; })[0]; };
+    var closePicks = function () { document.querySelectorAll('.rx-pick').forEach(function (x) { x.remove(); }); };
+    document.addEventListener('click', closePicks);
+
+    // Sets (or, with '', takes back) your reaction to our message k. Shown at once; put back if it fails.
+    var react = function (t, k, id) {
+      var m = (t.msgs || []).filter(function (x) { return x.f === 'a' && x.k === k; })[0];
+      if (!m) return;
+      var before = m.rx;
+      m.rx = id || undefined;
+      drawThread();
+      fetch('/api/react', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: t.code, to: 'a' + k, r: id }) })
+        .then(function (r) { if (!r.ok) throw new Error('http_' + r.status); })
+        .catch(function () { m.rx = before; drawThread(); });
+    };
+    // A reaction box: yours can be clicked to take it back, ours only shows.
+    var rxBox = function (id, yours, onTake) {
+      var x = rxOf(id);
+      if (!x) return null;
+      var b = el('button', 'rx');
+      b.type = 'button';
+      b.title = (yours ? 'You: ' : 'anime4nerd: ') + x[1] + (yours ? ' · click to remove' : '');
+      b.setAttribute('aria-label', yours ? 'Your reaction: ' + x[1] + '. Remove' : 'anime4nerd reacted: ' + x[1]);
+      if (yours) b.addEventListener('click', onTake);
+      else b.disabled = true;
+      b.append(icon(x[2]));
+      return b;
+    };
+    // The smiley that opens the picker: a row of reaction boxes at the bottom of the message.
+    var rxAdd = function (t, k, current) {
+      var b = el('button', 'rx-add');
+      b.type = 'button';
+      b.title = 'React';
+      b.setAttribute('aria-label', 'React');
+      b.append(icon(RX_ADD));
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var host = b.closest('.msg');
+        var had = host.querySelector('.rx-pick');
+        closePicks();
+        if (had) return;
+        var pick = el('div', 'rx-pick');
+        pick.setAttribute('role', 'menu');
+        RX.forEach(function (x) {
+          var o = el('button', x[0] === current ? 'on' : '');
+          o.type = 'button';
+          o.title = x[1];
+          o.setAttribute('aria-label', x[1]);
+          o.append(icon(x[2]));
+          o.addEventListener('click', function (ev) { ev.stopPropagation(); closePicks(); react(t, k, x[0] === current ? '' : x[0]); });
+          pick.append(o);
+        });
+        host.append(pick);
+      });
+      return b;
+    };
+
+    // t and rx: the ticket (to react on our messages while it is open) and the other side's reaction.
+    var message = function (from, text, at, shots, code, k, edited, t, rx) {
       var m = el('div', 'msg ' + (from === 'a' ? 'us' : 'you'));
       var who = el('div', 'who');
-      who.append(el('b', null, from === 'a' ? 'anime4nerd' : 'you'), el('span', null, when(at, true) + (edited ? ' · edited' : '')));
+      var side = el('span', 'side');
+      side.append(el('span', null, when(at, true) + (edited ? ' · edited' : '')));
+      if (from === 'a' && k && t && !t.closed) side.append(rxAdd(t, k, rx));
+      who.append(el('b', null, from === 'a' ? 'anime4nerd' : 'you'), side);
       m.append(who);
       if (text) m.append(el('p', null, text));
       if (shots && from === 'a' && k) m.append(picsRow(code, k, shots));
       else if (shots) m.append(el('span', 'att', '+ ' + shots + ' screenshot' + (shots === 1 ? '' : 's')));
+      var box = rx ? rxBox(rx, from === 'a' && t && !t.closed, function () { react(t, k, ''); }) : null;
+      if (box) {
+        var row = el('div', 'rx-row');
+        row.append(box);
+        m.append(row);
+      }
       return m;
     };
 
@@ -396,8 +495,8 @@
       ['received', 'working on it', t.status === 'wontfix' ? "won't fix" : t.status === 'cantfix' ? "can't fix" : 'fixed'].forEach(function (s, i) { track.append(el('span', i < reached ? 'on' : '', s)); });
       var msgs = el('div', 'msgs');
       // Their report first, then the conversation; the current status sits where it last changed.
-      var items = [{ at: t.at, node: message('u', t.note, t.at, t.shots) }];
-      (t.msgs || []).forEach(function (m) { items.push({ at: m.at, node: message(m.f, m.t, m.at, m.s, t.code, m.k, m.e) }); });
+      var items = [{ at: t.at, node: message('u', t.note, t.at, t.shots, null, null, false, null, t.noteRx) }];
+      (t.msgs || []).forEach(function (m) { items.push({ at: m.at, node: message(m.f, m.t, m.at, m.s, t.code, m.k, m.e, t, m.rx) }); });
       if (EVENT[t.status] && t.since) {
         var ev = el('div', 'ev', EVENT[t.status][0] + ' · ' + when(t.since, true));
         ev.style.setProperty('--c', EVENT[t.status][1]);

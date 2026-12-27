@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { handle as send } from '../functions/api/send.js';
 import { handle as tickets } from '../functions/api/tickets.js';
 import { handle as reply } from '../functions/api/reply.js';
+import { handle as reactApi } from '../functions/api/react.js';
 import { handleAdmin } from '../admin/server.js';
 import { hashPassword } from '../admin/password.js';
 import { normCode } from '../server/tickets.js';
@@ -223,7 +224,7 @@ test('admin replies show on the ticket as unseen until the reporter reads it', a
   const { body: { code } } = await sendReport(e);
   const key = answerKey(e);
   const a = await admin(e);
-  assert.equal((await a.post('/admin/api/reply', { key, text: 'Thanks, found it.' })).status, 204);
+  assert.deepEqual(await a.post('/admin/api/reply', { key, text: 'Thanks, found it.' }).then(({ status, body }) => [status, body]), [200, { k: 1 }], 'the reply returns its number, so the page can edit or unsend it at once');
   let t = (await read(e, { codes: [code] })).body.tickets[0];
   assert.deepEqual([t.msgs.length, t.msgs[0].f, t.unseen], [1, 'a', 1]);
   // Reading with `seen` marks our messages read; the admin list then says so.
@@ -292,13 +293,13 @@ test('the admin can reply with screenshots; the ticket shows them by message num
   const key = answerKey(e);
   const id = key.slice(key.indexOf(':') + 1);
   const a = await admin(e);
-  assert.equal((await a.post('/admin/api/reply', { key, text: 'first, no picture' })).status, 204);
-  assert.equal((await a.post('/admin/api/reply', { key, text: 'like this', shots: [jpeg(), jpeg()] })).status, 204);
-  assert.equal((await a.post('/admin/api/reply', { key, shots: [jpeg()] })).status, 204, 'a picture alone is enough');
+  assert.equal((await a.post('/admin/api/reply', { key, text: 'first, no picture' })).status, 200);
+  assert.equal((await a.post('/admin/api/reply', { key, text: 'like this', shots: [jpeg(), jpeg()] })).status, 200);
+  assert.equal((await a.post('/admin/api/reply', { key, shots: [jpeg()] })).status, 200, 'a picture alone is enough');
   assert.deepEqual([...e.FEEDBACK.store.keys()].filter((k) => k.startsWith('ashot:')).sort(), [`ashot:${id}:2:1`, `ashot:${id}:2:2`, `ashot:${id}:3:1`]);
   assert.ok(e.FEEDBACK.store.get(`ashot:${id}:2:1`).opts.expirationTtl > 0, 'admin screenshots expire like the others');
   const t = (await read(e, { codes: [code] })).body.tickets[0];
-  assert.deepEqual(t.msgs.map(({ f, t: text, s, k }) => [f, text, s, k]), [['a', 'first, no picture', undefined, undefined], ['a', 'like this', 2, 2], ['a', '', 1, 3]]);
+  assert.deepEqual(t.msgs.map(({ f, t: text, s, k }) => [f, text, s, k]), [['a', 'first, no picture', undefined, 1], ['a', 'like this', 2, 2], ['a', '', 1, 3]]);
   const one = (await a.get(`/admin/api/answer?key=${encodeURIComponent(key)}`)).body;
   assert.deepEqual(one.msgs.map(({ f, s, k }) => [f, s, k]), [['a', undefined, 1], ['a', 2, 2], ['a', 1, 3]], 'the admin gets k for every message of ours, to edit or unsend it');
   const img = await a.get(`/admin/api/shot?key=${encodeURIComponent(`ashot:${id}:2:1`)}`);
@@ -369,7 +370,7 @@ test('the admin can edit a message: new text, kept and new screenshots, and the 
   assert.deepEqual([...e.FEEDBACK.store.keys()].filter((k) => k.startsWith('ashot:')).sort(), [`ashot:${id}:2:1`, `ashot:${id}:2:2`]);
   assert.deepEqual([markOf(e, `ashot:${id}:2:1`), markOf(e, `ashot:${id}:2:2`)], [3, 9]);
   const t = (await read(e, { codes: [code] })).body.tickets[0];
-  assert.deepEqual(t.msgs.map(({ t: text, s, k, e: ed }) => [text, s, k, ed]), [['first', undefined, undefined, undefined], ['typo here', 2, 2, 1]]);
+  assert.deepEqual(t.msgs.map(({ t: text, s, k, e: ed }) => [text, s, k, ed]), [['first', undefined, 1, undefined], ['typo here', 2, 2, 1]]);
   const one = (await a.get(`/admin/api/answer?key=${encodeURIComponent(key)}`)).body;
   assert.ok(one.msgs[1].e > 0, 'the admin gets the edit time');
   assert.equal(one.msgs[0].e, undefined);
@@ -403,7 +404,7 @@ test('the admin can unsend a message: it leaves the ticket, its screenshots go, 
   assert.equal((await seeShot(e, { code, k: 2, i: 2 })).status, 404, 'no slot past the message\'s count');
   assert.equal((await a.post('/admin/api/edit', { key, k: 1, text: 'back?' })).status, 404, 'an unsent message cannot be edited');
   // A new reply after it still gets the next number.
-  await a.post('/admin/api/reply', { key, text: 'third', shots: [jpeg(3)] });
+  assert.deepEqual((await a.post('/admin/api/reply', { key, text: 'third', shots: [jpeg(3)] })).body, { k: 3 }, 'not 2: unsent messages keep their numbers');
   assert.equal(markOf(e, `ashot:${id}:3:1`), 3);
   // Unsending every message of ours: the list no longer says we are waiting on them to read it.
   await a.post('/admin/api/unsend', { key, k: 2 });
@@ -567,4 +568,65 @@ test('a full batch of 6 tickets stays within 50 KV operations (the Free-plan sub
   assert.equal(status, 200);
   assert.equal(body.tickets.filter((t) => t.msgs?.length === 1).length, 6);
   assert.ok(ops <= 50, `${ops} KV operations`);
+});
+
+const react = async (e, body, opts) => json(await reactApi(req('/api/react', body, opts), e));
+
+test('reactions: the reporter reacts to our messages, we react to theirs and their report; each side sees the other\'s', async () => {
+  const e = await env();
+  const { body: { code } } = await sendReport(e);
+  const key = answerKey(e);
+  const a = await admin(e);
+  await a.post('/admin/api/reply', { key, text: 'which site?' });
+  await write(e, { code, text: 'netflix' });
+  const before = e.FEEDBACK.store.get(`msgu:${key}`).opts.metadata;
+  assert.equal((await react(e, { code, to: 'a1', r: 'heart' })).status, 200);
+  assert.deepEqual(e.FEEDBACK.store.get(`msgu:${key}`).opts.metadata, before, 'a reaction is not a message: counts and times stay');
+  assert.equal((await a.post('/admin/api/react', { key, to: 'u1', r: 'check' })).status, 204);
+  assert.equal((await a.post('/admin/api/react', { key, to: 'u0', r: 'up' })).status, 204);
+  let t = (await read(e, { codes: [code] })).body.tickets[0];
+  const byText = (msgs) => Object.fromEntries(msgs.map((m) => [m.t, m.rx ?? null]));
+  assert.deepEqual(byText(t.msgs), { 'which site?': 'heart', netflix: 'check' });
+  assert.equal(t.noteRx, 'up');
+  assert.equal(t.unseen, 0, 'our reaction does not show as an unread reply');
+  const one = (await a.get(`/admin/api/answer?key=${encodeURIComponent(key)}`)).body;
+  assert.deepEqual([byText(one.msgs), one.noteRx], [{ 'which site?': 'heart', netflix: 'check' }, 'up']);
+  // One each: a new one replaces, '' takes it back; replies, edits and unsends keep reactions.
+  await react(e, { code, to: 'a1', r: 'yay' });
+  await write(e, { code, text: 'also crunchyroll' });
+  await a.post('/admin/api/reply', { key, text: 'thanks' });
+  await a.post('/admin/api/edit', { key, k: 1, text: 'which site, and which browser?' });
+  await a.post('/admin/api/react', { key, to: 'u0', r: '' });
+  t = (await read(e, { codes: [code] })).body.tickets[0];
+  assert.deepEqual(byText(t.msgs), { 'which site, and which browser?': 'yay', netflix: 'check', 'also crunchyroll': null, thanks: null });
+  assert.equal(t.noteRx, undefined);
+  // An unsent message loses the reaction to it from view.
+  await a.post('/admin/api/unsend', { key, k: 1 });
+  t = (await read(e, { codes: [code] })).body.tickets[0];
+  assert.ok(!t.msgs.some((m) => m.rx === 'yay'));
+  assert.equal((await react(e, { code, to: 'a1', r: 'up' })).status, 404, 'no reacting to an unsent message');
+});
+
+test('reactions refuse bad input, the wrong side, other origins and too many taps', async () => {
+  const e = await env();
+  const { body: { code } } = await sendReport(e);
+  const key = answerKey(e);
+  const a = await admin(e);
+  await a.post('/admin/api/reply', { key, text: 'hi' });
+  for (const body of [{ code, to: 'u1', r: 'up' }, { code, to: 'a1', r: 'poop' }, { code, to: 'a1', r: 'up', x: 1 }, { code: 'A4N-0000', to: 'a1', r: 'up' }]) {
+    assert.equal((await react(e, body)).status, 400, JSON.stringify(body));
+  }
+  assert.equal((await react(e, { code, to: 'a9', r: 'up' })).status, 404);
+  assert.equal((await react(e, { code, to: 'a1', r: 'up' }, { origin: 'https://evil.example' })).status, 403);
+  assert.equal((await a.post('/admin/api/react', { key, to: 'a1', r: 'up' })).status, 400, 'we react to their messages only');
+  assert.equal((await a.post('/admin/api/react', { key, to: 'u5', r: 'up' })).status, 404);
+  // The same reaction again writes nothing; a ticket takes 30 changes a day.
+  await react(e, { code, to: 'a1', r: 'up' });
+  const puts = [];
+  const kv = e.FEEDBACK;
+  const spy = { ...kv, put: (...args) => { puts.push(args[0]); return kv.put(...args); } };
+  await react({ ...e, FEEDBACK: spy }, { code, to: 'a1', r: 'up' });
+  assert.deepEqual(puts, []);
+  for (let i = 1; i < 30; i++) await react(e, { code, to: 'a1', r: i % 2 ? 'heart' : 'up' });
+  assert.equal((await react(e, { code, to: 'a1', r: 'smile' })).status, 429);
 });

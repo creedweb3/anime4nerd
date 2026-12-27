@@ -190,6 +190,18 @@ button { cursor: pointer; }
 .acts button:hover, .acts button:focus-visible { color: var(--on); outline: none; }
 .acts button.danger { color: var(--bad); }
 .chat.editing { border-color: var(--on); }
+/* Reactions: one per side per message, as small icon boxes; the picker is a row of the same boxes. */
+.chat { position: relative; }
+.rx-row { display: flex; gap: 6px; }
+.rx, .rx-pick button { display: inline-grid; place-items: center; width: 34px; height: 26px; border: 1px solid var(--line2); background: var(--bg); color: var(--fg); padding: 0; cursor: pointer; }
+.rx[disabled] { cursor: default; color: var(--dim); }
+.rx:not([disabled]):hover, .rx-pick button:hover, .rx-pick button:focus-visible, .rx-pick button.on { border-color: var(--on); color: var(--on); outline: none; }
+.rx svg, .rx-pick svg, .rx-add svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.rx-pick { display: flex; gap: 4px; flex-wrap: wrap; } /* in the message's own flow: never covers another */
+.rx-add { background: none; border: 0; padding: 0; color: var(--faint); cursor: pointer; display: none; }
+.chat:hover .rx-add, .chat:focus-within .rx-add, .rx-note:hover .rx-add, .rx-add:focus-visible { display: inline-grid; }
+.rx-add:hover, .rx-add:focus-visible { color: var(--on); outline: none; }
+.rx-note { position: relative; display: flex; gap: 8px; align-items: center; min-height: 26px; }
 .ghost.cancel::before { content: "✕ "; }
 /* The status change and closed banner, as the reporter's ticket page shows them. */
 .chats .ev { justify-self: center; display: inline-flex; align-items: center; gap: 8px; color: var(--faint); font-size: 11px; }
@@ -572,6 +584,58 @@ const PICKED = new Map();
 // The message being edited, per answer: {k, text, files}, files holding kept pictures ({old: i}) and
 // new ones ({file}). While it is set, the reply box edits that message instead of writing a new one.
 const EDITING = new Map();
+
+// Reactions, as on the reporter's ticket page: our one reaction to each of their messages (and to
+// their report, "u0"), theirs to each of ours. Icons drawn from fixed path data, never from input.
+const RX = [
+  ['up', 'Thanks', ['M7 11v8a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1v-7a1 1 0 0 1 1 -1h3a4 4 0 0 0 4 -4v-1a2 2 0 0 1 4 0v5h3a2 2 0 0 1 2 2l-1 5a2 3 0 0 1 -2 2h-7a3 3 0 0 1 -3 -3']],
+  ['heart', 'Love', ['M19.5 12.572l-7.5 7.428l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572']],
+  ['check', 'Fixed', ['M5 12l5 5l10 -10']],
+  ['smile', 'Happy', ['M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0', 'M9 10l.01 0', 'M15 10l.01 0', 'M9.5 15a3.5 3.5 0 0 0 5 0']],
+  ['yay', 'Yay', ['M4 5h2', 'M5 4v2', 'M11.5 4l-.5 2', 'M18 5h2', 'M19 4v2', 'M15 9l-1 1', 'M18 13l2 -.5', 'M18 19h2', 'M19 18v2', 'M14 16.518l-6.518 -6.518l-4.39 9.58a1 1 0 0 0 1.329 1.329l9.579 -4.39z']],
+];
+const RX_ADD = ['M20.985 12.528a9 9 0 1 0 -8.45 8.456', 'M16 19h6', 'M19 16v6', 'M9 10h.01', 'M15 10h.01', 'M9.5 15c.658 .64 1.56 1 2.5 1s1.842 -.36 2.5 -1'];
+function icon(paths) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of paths) { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); svg.append(p); }
+  return svg;
+}
+const rxOf = (id) => RX.find((x) => x[0] === id);
+// Sets (or, with '', takes back) our reaction to their message k (0: the report), then redraws.
+async function setReaction(r, k, id) {
+  const full = NOTES.get(r.key);
+  if (!full) return;
+  try {
+    await post('/admin/api/react', { key: r.key, to: `u${k}`, r: id });
+    NOTES.set(r.key, k === 0 ? { ...full, noteRx: id || undefined } : { ...full, msgs: full.msgs.map((m) => (m.f === 'u' && m.k === k ? { ...m, rx: id || undefined } : m)) });
+    showError('');
+    renderA();
+  } catch (e) {
+    if (e.message !== 'signed out') showError(`Could not react (${e.message}).`);
+  }
+}
+// The smiley that opens the picker, a row of reaction boxes at the bottom of the message; picking ours again takes it back.
+function rxAdd(r, k, current) {
+  return el('button', { type: 'button', class: 'rx-add', 'aria-label': 'React', title: 'React', onclick: (e) => {
+    e.stopPropagation();
+    const host = e.currentTarget.closest('.chat, .rx-note');
+    const open = host.querySelector('.rx-pick');
+    document.querySelectorAll('.rx-pick').forEach((x) => x.remove());
+    if (open) return;
+    host.append(el('div', { class: 'rx-pick', role: 'menu' }, ...RX.map(([id, name, paths]) =>
+      el('button', { type: 'button', class: id === current ? 'on' : '', title: name, 'aria-label': name, onclick: (ev) => { ev.stopPropagation(); setReaction(r, k, id === current ? '' : id); } }, icon(paths)))));
+  } }, icon(RX_ADD));
+}
+document.addEventListener('click', () => document.querySelectorAll('.rx-pick').forEach((x) => x.remove()));
+// A reaction box: ours can be clicked to take it back, the reporter's only shows.
+function rxBox(id, ours, onTake) {
+  const x = rxOf(id);
+  if (!x) return null;
+  return el('button', ours ? { type: 'button', class: 'rx', title: `You: ${x[1]} · click to remove`, 'aria-label': `Your reaction: ${x[1]}. Remove`, onclick: onTake }
+    : { type: 'button', class: 'rx', disabled: '', title: `Reporter: ${x[1]}`, 'aria-label': `Reporter reacted: ${x[1]}` }, icon(x[2]));
+}
 const SHOT_LIMIT = 250000;
 const SHOT_SIDE = 1600;
 const isImage = (f) => ['image/png', 'image/jpeg', 'image/webp'].includes(f.type);
@@ -626,7 +690,7 @@ function chatBox(r) {
   const ed = EDITING.get(r.key);
   // Our messages can be edited (the reporter sees "edited") or unsent (gone from their page).
   const acts = (m) => {
-    if (m.f !== 'a' || !m.k || m.local) return null;
+    if (m.f !== 'a' || !m.k) return null;
     const editBtn = el('button', { type: 'button', onclick: () => {
       EDITING.set(r.key, { k: m.k, text: m.t, files: Array.from({ length: m.s ?? 0 }, (_, i) => ({ old: i + 1, url: msgShotUrl(r, m, i + 1) })) });
       renderA();
@@ -658,14 +722,15 @@ function chatBox(r) {
     return el('span', { class: 'acts' }, editBtn, unsendBtn);
   };
   const bubbles = msgs.map((m) => el('div', { class: `chat ${m.f === 'a' ? 'us' : 'you'}${ed && m.f === 'a' && m.k === ed.k ? ' editing' : ''}` },
-    el('div', { class: 'chat-top' }, el('small', {}, el('b', {}, m.f === 'a' ? 'you · anime4nerd' : 'reporter'), ` · ${when(m.at)} UTC${m.e ? ' · edited' : ''}`), acts(m)),
+    el('div', { class: 'chat-top' }, el('small', {}, el('b', {}, m.f === 'a' ? 'you · anime4nerd' : 'reporter'), ` · ${when(m.at)} UTC${m.e ? ' · edited' : ''}`), m.f === 'u' && m.k ? rxAdd(r, m.k, m.rx) : acts(m)),
     m.t ? el('p', {}, m.t) : null,
     m.s ? el('div', { class: 'shots' }, ...Array.from({ length: m.s }, (_, k) => {
       // A picture we just sent shows from memory until the next load.
       const src = m.local?.[k] ?? msgShotUrl(r, m, k + 1);
       // A picture that loads late grows its message: keep the newest message in view.
       return el('img', { src, alt: `Screenshot ${k + 1}`, onclick: () => openLb(src), onload: (e) => { const c = e.target.closest('.chats'); if (c) c.scrollTop = c.scrollHeight; } });
-    })) : null));
+    })) : null,
+    m.rx ? el('div', { class: 'rx-row' }, rxBox(m.rx, m.f === 'u', () => setReaction(r, m.k, ''))) : null));
   if (bubbles.length && r.thread?.last === 'a') {
     bubbles.at(-1).querySelector('small').append(r.thread.seen ? el('i', {}, ' · seen') : ' · not seen yet');
   }
@@ -721,11 +786,11 @@ function chatBox(r) {
     if (ed) return saveEdit(text);
     try {
       const shots = await Promise.all(files.map((p) => shrinkShot(p.file).then(base64Of)));
-      await post('/admin/api/reply', { key: r.key, text, ...(shots.length ? { shots } : {}) });
+      // The server numbers the message (unsent ones keep their numbers): edit and unsend need it.
+      const { k } = await (await post('/admin/api/reply', { key: r.key, text, ...(shots.length ? { shots } : {}) })).json();
       const at = nowMinute();
-      const k = msgs.filter((m) => m.f === 'a').length + 1;
-      const sent = files.length ? { s: files.length, k, local: files.map((p) => p.url) } : {};
-      NOTES.set(r.key, { ...full, msgs: [...msgs, { f: 'a', t: text, at, ...sent }] });
+      const sent = files.length ? { s: files.length, local: files.map((p) => p.url) } : {};
+      NOTES.set(r.key, { ...full, msgs: [...msgs, { f: 'a', t: text, at, k, ...sent }] });
       PICKED.delete(r.key);
       r.thread = { n: msgs.length + 1, last: 'a', seen: false };
       showError('');
@@ -798,7 +863,9 @@ function reader(r) {
       r.t === 'uninstall' ? null : el('dt', {}, 'Browser'), r.t === 'uninstall' ? null : el('dd', {}, r.b || '—')),
     context(r),
     el('div', { style: 'display:grid;gap:8px' }, el('span', { class: 'label' }, 'Note'),
-      el('div', { class: 'note' }, note || el('span', { class: 'muted' }, 'No note'), !full && note ? el('span', { class: 'muted' }, ' …') : null)),
+      el('div', { class: 'note' }, note || el('span', { class: 'muted' }, 'No note'), !full && note ? el('span', { class: 'muted' }, ' …') : null),
+      // Our reaction to the report itself, which their ticket page shows as their first message.
+      r.ticket && NOTES.get(r.key) ? el('div', { class: 'rx-note' }, rxBox(NOTES.get(r.key).noteRx, true, () => setReaction(r, 0, '')), rxAdd(r, 0, NOTES.get(r.key).noteRx)) : null),
     r.s ? el('div', { style: 'display:grid;gap:8px' }, el('span', { class: 'label' }, `Screenshots · ${r.s}`), shotsRow(r)) : null,
     r.d ? el('span', { class: 'muted' }, `${r.d} more ${r.d === 1 ? 'screenshot was' : 'screenshots were'} dropped by the daily cap.`) : null,
   ].filter(Boolean);
