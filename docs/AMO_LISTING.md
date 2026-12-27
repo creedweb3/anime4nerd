@@ -3,7 +3,7 @@
 Companion to `docs/STORE_LISTING.md` (Chrome Web Store). Upload `Anime4Nerd firefox.zip`
 (from `npm run pack:firefox`) plus a source archive; see "Source code and notes to reviewer".
 
-**Name:** Anime4Nerd: AI Anime 4K Upscaler & Enhancer (from the Firefox manifest in `build.mjs`; AMO allows 45 characters)
+**Name:** Anime4Nerd: AI Anime Upscaler (Anime4K) (from `manifest.json`, same as Chrome; AMO allows 45 characters)
 
 **Add-on URL slug:** anime4nerd (the AMO link becomes https://addons.mozilla.org/firefox/addon/anime4nerd/ if the slug is free)
 

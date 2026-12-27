@@ -1,11 +1,11 @@
 # Chrome Web Store listing (draft)
 
-**Name:** Anime4Nerd: AI Anime 4K Upscaler & Video Enhancer (Anime4K) (from `manifest.json`)
+**Name:** Anime4Nerd: AI Anime Upscaler (Anime4K) (from `manifest.json`; the same name on Firefox Add-ons)
 
 **Summary (132 chars max):**
 AI anime upscaler: watch anime in up to 4K on any site. Real-time Anime4K on your GPU. Sharper lines, less blur, HDR. Free, private. (from `manifest.json`)
 
-Name and summary use the words people search for ("AI", "4K", "anime upscaler"). Anime4K is a small
+The name has "AI", "anime upscaler" and "Anime4K"; the summary adds "4K". Those are the words people search for. Anime4K is a small
 neural network, so "AI" is honest; "up to 4K" because 1080p at 2× is 4K, while a 480p video is not.
 Public copy stays in plain words: no "2x–8x", "shaders" or preset names in headlines.
 

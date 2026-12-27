@@ -42,8 +42,6 @@ const configs = [
 // default has no such rule, so the Firefox policy is set to Chrome's script rule alone.
 function firefoxManifest() {
   const m = JSON.parse(readFileSync('manifest.json', 'utf8'));
-  // AMO allows at most 45 characters in the name; the Chrome name is longer.
-  m.name = 'Anime4Nerd: AI Anime 4K Upscaler & Enhancer';
   // Firefox has no HDR output (src/hdr-support.ts), so its summary leaves HDR out.
   m.description = 'AI anime upscaler: watch anime in up to 4K on any site. Real-time Anime4K on your GPU. Sharper lines, less blur. Free and private.';
   delete m.minimum_chrome_version;
