@@ -1,6 +1,7 @@
-// Keeps the README's rating line current: reads the rating, rating count and users from the
-// Chrome Web Store listing, writes them into docs/readme/cards.html (data-stat) and the README's
-// alt text, and when anything changed renders docs/readme/hdr-proof-{dark,light}.png again.
+// Keeps the rating numbers current: reads the rating, rating count and users from the Chrome Web
+// Store listing and writes them into every data-stat element of docs/readme/cards.html and
+// site/index.html, and the README's alt text. When the card changed it renders
+// docs/readme/hdr-proof-{dark,light}.png again.
 // Run daily by .github/workflows/store-stats.yml; by hand: node scripts/update-store-stats.mjs
 //
 // The store has no API, so the numbers come from its page. If the page changes and a number can't
@@ -15,6 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CARDS = join(ROOT, 'docs/readme/cards.html');
 const README = join(ROOT, 'README.md');
+const SITE = join(ROOT, 'site/index.html');
 const LISTING = 'https://chromewebstore.google.com/detail/anime4nerd/kblnmcdmlgeidaclnhjmcffefmkehkpm?hl=en';
 
 // The listing page as text, in English so the words match.
@@ -73,16 +75,25 @@ async function render() {
 
 const stats = parse(await listing());
 const set = (html, key, value) => html.replace(new RegExp(`(data-stat="${key}">)[^<]*`, 'g'), `$1${value}`);
+const withStats = (html) => [
+  ['rating', stats.rating],
+  ['ratings', `${stats.ratings} rating${stats.ratings === 1 ? '' : 's'}`],
+  ['users', stats.users],
+].reduce((h, [key, value]) => set(h, key, value), html);
 const cards = readFileSync(CARDS, 'utf8');
-let next = set(cards, 'rating', stats.rating);
-next = set(next, 'ratings', `${stats.ratings} rating${stats.ratings === 1 ? '' : 's'}`);
-next = set(next, 'users', stats.users);
+const next = withStats(cards);
+const site = readFileSync(SITE, 'utf8');
+const nextSite = withStats(site);
 const readme = readFileSync(README, 'utf8');
 const usersAlt = stats.users.replace(/^(\d+)K\+$/, (_, n) => `${n},000+`);
 const nextReadme = readme.replace(/alt="Rated [^"]* · MIT, open source"/, `alt="Rated ${stats.rating} out of 5 from ${stats.ratings} ratings · ${usersAlt} users · MIT, open source"`);
 console.log(`store: ${stats.rating} from ${stats.ratings} ratings, ${stats.users} users`);
+if (nextSite !== site) {
+  writeFileSync(SITE, nextSite);
+  console.log('updated the website');
+}
 if (next === cards && nextReadme === readme) {
-  console.log('unchanged');
+  console.log('README unchanged');
 } else {
   writeFileSync(CARDS, next);
   writeFileSync(README, nextReadme);
@@ -92,7 +103,8 @@ if (next === cards && nextReadme === readme) {
     // Leave nothing half-updated: numbers without matching images.
     writeFileSync(CARDS, cards);
     writeFileSync(README, readme);
+    writeFileSync(SITE, site);
     throw err;
   }
-  console.log('updated the rating line');
+  console.log('updated the README rating line');
 }
