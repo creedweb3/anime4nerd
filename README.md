@@ -4,12 +4,9 @@
 
 <br>
 
-<a href="https://chromewebstore.google.com/detail/anime4nerd/kblnmcdmlgeidaclnhjmcffefmkehkpm"><img src="https://img.shields.io/badge/Add_to_Chrome-9fd3a8?style=for-the-badge&logo=googlechrome&logoColor=0b0b0b" alt="Add to Chrome" height="36"></a>&nbsp;
-<a href="https://addons.mozilla.org/firefox/addon/anime4nerd/"><img src="https://img.shields.io/badge/Add_to_Firefox-9fd3a8?style=for-the-badge&logo=firefoxbrowser&logoColor=0b0b0b" alt="Add to Firefox" height="36"></a>
-
-<a href="https://chromewebstore.google.com/detail/anime4nerd/kblnmcdmlgeidaclnhjmcffefmkehkpm/reviews"><img src="https://img.shields.io/badge/rating-%E2%98%85_4.9%2F5_%C2%B7_18_ratings-e4e4e4?style=flat-square&labelColor=0b0b0b" alt="Rated 4.9 out of 5 from 18 ratings"></a>
-<a href="https://chromewebstore.google.com/detail/anime4nerd/kblnmcdmlgeidaclnhjmcffefmkehkpm"><img src="https://img.shields.io/badge/users-1%2C000%2B-e4e4e4?style=flat-square&labelColor=0b0b0b" alt="1,000+ users"></a>
-<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-e4e4e4?style=flat-square&labelColor=0b0b0b" alt="License: MIT"></a>
+<a href="https://chromewebstore.google.com/detail/anime4nerd/kblnmcdmlgeidaclnhjmcffefmkehkpm"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/hdr-chrome-dark.png"><img src="docs/readme/hdr-chrome-light.png" alt="Get it on the Chrome Web Store" width="236"></picture></a>&nbsp;&nbsp;
+<a href="https://addons.mozilla.org/firefox/addon/anime4nerd/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/hdr-firefox-dark.png"><img src="docs/readme/hdr-firefox-light.png" alt="Get it on Firefox Add-ons" width="236"></picture></a><br>
+<a href="https://chromewebstore.google.com/detail/anime4nerd/kblnmcdmlgeidaclnhjmcffefmkehkpm/reviews"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/hdr-proof-dark.png"><img src="docs/readme/hdr-proof-light.png" alt="Rated 5.0 out of 5 from 21 ratings · 1,000+ users · MIT, open source" width="485"></picture></a>
 
 **The original Anime4K neural upscaler, live on your own GPU.**<br>
 Switch it on for any web video and every frame is restored and upscaled 2× to 8× while it plays.
@@ -24,12 +21,8 @@ Switch it on for any web video and every frame is restored and upscaled 2× to 8
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/store/anime4nerd-1-hero.png" alt="The popup on a video"><br><b>Any web video, one switch.</b> Six presets, line effects, shaders that adapt to your GPU, 2× to 8× output, a live GPU meter, and a per-site switch that remembers the next episode.</td>
-<td width="50%" valign="top"><img src="docs/store/anime4nerd-2-compare.png" alt="Before and after"><br><b>Cleaner lines, less blur.</b> bloc97's original Anime4K shaders, unchanged, run through WebGL2. No third-party port.</td>
-</tr>
-<tr>
-<td width="50%" valign="top"><img src="docs/store/anime4nerd-3-manga.png" alt="Manga mode"><br><b>Manga mode.</b> Manga reader pages upscaled once per chapter, with a page map. <kbd>Alt</kbd>+<kbd>M</kbd> shows the originals.</td>
-<td width="50%" valign="top"><img src="docs/store/anime4nerd-4-color.png" alt="Color controls"><br><b>Color controls.</b> Fourteen controls (VLC's units where VLC has them), five ready-made looks and your own profiles; the fullscreen menu switches profiles.</td>
+<td width="50%" valign="top"><img src="docs/store/anime4nerd-1-hero.png" alt="The popup on a video"><br><b>Any web video, one switch.</b> Six presets, line effects, shaders that adapt to your GPU, 2× to 8× output, a live GPU meter, and a per-site switch that remembers the next episode.<br><br><img src="docs/store/anime4nerd-3-manga.png" alt="Manga mode"><br><b>Manga mode.</b> Manga reader pages upscaled once per chapter, with a page map. <kbd>Alt</kbd>+<kbd>M</kbd> shows the originals.</td>
+<td width="50%" valign="top"><img src="docs/store/anime4nerd-2-compare.png" alt="Before and after"><br><b>Cleaner lines, less blur.</b> bloc97's original Anime4K shaders, unchanged, run through WebGL2. No third-party port.<br><br><img src="docs/store/anime4nerd-4-color.png" alt="Color controls"><br><b>Color controls.</b> Fourteen controls (VLC's units where VLC has them), five ready-made looks and your own profiles; the fullscreen menu switches profiles.</td>
 </tr>
 </table>
 
