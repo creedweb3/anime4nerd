@@ -1,4 +1,4 @@
-# Daily: refreshes the rating numbers (rating, ratings, users) in the README and on the website
+# Daily: refreshes the rating numbers (rating, ratings, users, written reviews) in the README and on the website
 # from the Chrome Web Store, and commits only when a number changed. Free: Actions minutes aren't
 # counted on public repos. Cloudflare's build watch paths rebuild the site only when site/ changed.
 name: store stats
