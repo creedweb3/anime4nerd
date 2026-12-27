@@ -241,7 +241,7 @@ writeFileSync(join(out, 'llms.txt'), `# Anime4Nerd
 > video frames never leave the browser.
 
 Key facts:
-- Upscales 2x to 8x (auto picks 4x when a small video fills a large screen), capped to what the GPU can hold.
+- Upscales any web video to 4K and beyond: 2x to 8x (auto picks 4x when a small video fills a large screen), capped to what the GPU can hold.
 - Six presets: Mode A, B, C and the stronger A+A, B+B, C+A. Optional line darkening and thinning.
 - Shaders: auto (default) runs Anime4K's large VL networks and switches to the lighter M networks when the GPU falls behind; hq does the same only when frames drop; fast always runs M.
 - HDR output on HDR displays (Chrome), colour grading with tone sliders and saved profiles, manga mode for reader pages, a fullscreen menu and screen fit for ultrawide screens.
