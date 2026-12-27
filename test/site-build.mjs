@@ -54,7 +54,11 @@ test('every page CSP allows exactly its own inline scripts', () => {
     }
   }
   // A ticket link shows the tickets page, under the tickets page's own policy.
-  assert.equal(readFileSync(join(out, '_redirects'), 'utf8'), '/r/*  /tickets  200\n');
+  assert.equal(readFileSync(join(out, '_redirects'), 'utf8'), [
+    '/r/*  /tickets  200',
+    '/chrome  https://chromewebstore.google.com/detail/anime4nerd/kblnmcdmlgeidaclnhjmcffefmkehkpm  302',
+    '/firefox  https://addons.mozilla.org/firefox/addon/anime4nerd/  302',
+  ].join('\n') + '\n');
   assert.equal(map['/r/*'], map['/tickets']);
   // Only the home page frames anything of its own: the real popup at /popup/.
   for (const path of Object.keys(PAGES)) {

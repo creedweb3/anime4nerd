@@ -271,8 +271,13 @@ const rules = Object.entries(policies)
   .filter(([path]) => path !== '/')
   .map(([path, policy]) => `${path}\n  ! Content-Security-Policy\n  Content-Security-Policy: ${policy}\n`);
 // A ticket link /r/<code> shows the tickets page (its script reads the code from the address),
-// with the tickets page's own policy.
-writeFileSync(join(out, '_redirects'), '/r/*  /tickets  200\n');
+// with the tickets page's own policy. /chrome and /firefox are short links to the store listings
+// (used on the GitHub profile); 302, so they can point elsewhere later without stale caches.
+writeFileSync(join(out, '_redirects'), [
+  '/r/*  /tickets  200',
+  `/chrome  ${CHROME_STORE}  302`,
+  `/firefox  ${FIREFOX_STORE}  302`,
+].join('\n') + '\n');
 rules.push(`/r/*\n  ! Content-Security-Policy\n  Content-Security-Policy: ${policies['/tickets']}\n`);
 for (const path of ['/popup', '/popup/*']) rules.push(`${path}\n  ! Content-Security-Policy\n  Content-Security-Policy: ${POPUP_POLICY}\n`);
 writeFileSync(
