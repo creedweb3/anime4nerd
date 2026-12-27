@@ -4,16 +4,17 @@
 
 <br>
 
-[![Chrome Web Store](https://img.shields.io/chrome-web-store/v/kblnmcdmlgeidaclnhjmcffefmkehkpm?style=flat-square&label=chrome&labelColor=0b0b0b&color=9fd3a8&logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/anime4nerd/kblnmcdmlgeidaclnhjmcffefmkehkpm)
-[![Chrome users](https://img.shields.io/chrome-web-store/users/kblnmcdmlgeidaclnhjmcffefmkehkpm?style=flat-square&label=users&labelColor=0b0b0b&color=9fd3a8)](https://chromewebstore.google.com/detail/anime4nerd/kblnmcdmlgeidaclnhjmcffefmkehkpm)
-[![Firefox Add-ons](https://img.shields.io/amo/v/anime4nerd?style=flat-square&label=firefox&labelColor=0b0b0b&color=9fd3a8&logo=firefoxbrowser&logoColor=white)](https://addons.mozilla.org/firefox/addon/anime4nerd/)
-[![Latest release](https://img.shields.io/github/v/release/creedweb3/anime4nerd?style=flat-square&label=release&labelColor=0b0b0b&color=e4e4e4)](https://github.com/creedweb3/anime4nerd/releases/latest)
-[![License: MIT](https://img.shields.io/badge/license-MIT-e4e4e4?style=flat-square&labelColor=0b0b0b)](LICENSE)
+<a href="https://chromewebstore.google.com/detail/anime4nerd/kblnmcdmlgeidaclnhjmcffefmkehkpm"><img src="https://img.shields.io/badge/Add_to_Chrome-9fd3a8?style=for-the-badge&logo=googlechrome&logoColor=0b0b0b" alt="Add to Chrome" height="36"></a>&nbsp;
+<a href="https://addons.mozilla.org/firefox/addon/anime4nerd/"><img src="https://img.shields.io/badge/Add_to_Firefox-9fd3a8?style=for-the-badge&logo=firefoxbrowser&logoColor=0b0b0b" alt="Add to Firefox" height="36"></a>
+
+<a href="https://chromewebstore.google.com/detail/anime4nerd/kblnmcdmlgeidaclnhjmcffefmkehkpm/reviews"><img src="https://img.shields.io/badge/rating-%E2%98%85_4.9%2F5_%C2%B7_18_ratings-e4e4e4?style=flat-square&labelColor=0b0b0b" alt="Rated 4.9 out of 5 from 18 ratings"></a>
+<a href="https://chromewebstore.google.com/detail/anime4nerd/kblnmcdmlgeidaclnhjmcffefmkehkpm"><img src="https://img.shields.io/badge/users-1%2C000%2B-e4e4e4?style=flat-square&labelColor=0b0b0b" alt="1,000+ users"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-e4e4e4?style=flat-square&labelColor=0b0b0b" alt="License: MIT"></a>
 
 **The original Anime4K neural upscaler, live on your own GPU.**<br>
 Switch it on for any web video and every frame is restored and upscaled 2× to 8× while it plays.
 
-[**Add to Chrome**](https://chromewebstore.google.com/detail/anime4nerd/kblnmcdmlgeidaclnhjmcffefmkehkpm) &nbsp;·&nbsp; [**Add to Firefox**](https://addons.mozilla.org/firefox/addon/anime4nerd/) &nbsp;·&nbsp; [**Website**](https://anime4nerd.com/) &nbsp;·&nbsp; [**Report a problem**](https://anime4nerd.com/report)
+<sub><a href="https://anime4nerd.com/">anime4nerd.com</a> &nbsp;·&nbsp; <a href="https://anime4nerd.com/report">Report a problem</a> &nbsp;·&nbsp; <a href="https://github.com/creedweb3/anime4nerd/releases">Releases</a></sub>
 
 </div>
 
