@@ -196,12 +196,14 @@
       if (text != null) n.textContent = text;
       return n;
     };
-    var STATUS = { open: ['open', 'var(--faint)'], progress: ['in progress', '#e3c58a'], done: ['fixed', 'var(--ok)'], wontfix: ["won't fix", 'var(--dim)'], cantfix: ["can't fix", 'var(--bad)'] };
-    var EVENT = { progress: ['marked working on it', '#e3c58a'], done: ['marked fixed', 'var(--ok)'], wontfix: ["marked won't fix", 'var(--dim)'], cantfix: ["marked can't fix", 'var(--bad)'] };
+    var STATUS = { open: ['open', 'var(--faint)'], progress: ['in progress', '#e3c58a'], needinfo: ['needs info', '#9ab8e0'], done: ['fixed', 'var(--ok)'], wontfix: ['not planned', 'var(--dim)'], cantfix: ["can't fix", 'var(--bad)'] };
+    var EVENT = { progress: ['marked working on it', '#e3c58a'], needinfo: ['asked for more info', '#9ab8e0'], done: ['marked fixed', 'var(--ok)'], wontfix: ['marked not planned', 'var(--dim)'], cantfix: ["marked can't fix", 'var(--bad)'] };
     var CLOSED = {
+      progress: ['#e3c58a', 'Working on it.', 'Work on this has started and a fix should come soon, in a coming update. This page shows when it is done.', 'Anything to add? Write back.'],
+      needinfo: ['#9ab8e0', 'Needs more info.', "There isn't enough detail yet to fix or build this. The last reply says what is missing; write back with it and work picks up again.", 'Add the missing details: what you did, what you saw, the site.'],
       done: ['var(--ok)', 'Fixed.', 'Still happening after the update? Write back and this opens again.', 'Still broken? Tell us what you see.'],
-      wontfix: ['var(--dim)', "Closed: won't fix.", 'The last reply explains why. Questions or thoughts on it? Write back, every message is read. Found a different problem? Send a new report so it gets its own ticket.', 'Questions about this? Write back.'],
-      cantfix: ['var(--bad)', "Closed: can't fix.", 'This one is outside what the extension can change; the last reply explains why. Questions about it? Write back, every message is read. Found a different problem? Send a new report so it gets its own ticket.', 'Questions about this? Write back.'],
+      wontfix: ['var(--dim)', 'Closed: not planned.', "This could be done, but it won't be added: it doesn't fit what Anime4Nerd is for, or it works this way on purpose. The last reply explains why. Questions or thoughts on it? Write back, every message is read. Found a different problem? Send a new report so it gets its own ticket.", 'Questions about this? Write back.'],
+      cantfix: ['var(--bad)', "Closed: can't fix (technical limit).", "A technical limit blocks this: the browser, the site or the video itself doesn't allow it, so the extension can't change it. The last reply explains which. Questions about it? Write back, every message is read. Found a different problem? Send a new report so it gets its own ticket.", 'Questions about this? Write back.'],
       archived: ['var(--faint)', 'This conversation is closed.', 'Replies are off here. If something comes up again, send a new report: it gets its own code.', null],
     };
     var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -214,7 +216,7 @@
     var tickets = [];
     var current = null; // code of the open ticket
     var view = 'open';
-    var isOpen = function (t) { return !t.gone && !t.unknown && !t.closed && (t.status === 'open' || t.status === 'progress'); };
+    var isOpen = function (t) { return !t.gone && !t.unknown && !t.closed && ['open', 'progress', 'needinfo'].indexOf(t.status) >= 0; };
     var inView = function (t, v) { return (v === 'open') === isOpen(t); };
     var find = function (code) { return tickets.filter(function (t) { return t.code === code; })[0]; };
 
@@ -490,9 +492,9 @@
         g.append(r2);
         return box.append(g);
       }
-      var reached = { open: 1, progress: 2, done: 3, wontfix: 3, cantfix: 3 }[t.status] || 1;
+      var reached = { open: 1, progress: 2, needinfo: 2, done: 3, wontfix: 3, cantfix: 3 }[t.status] || 1;
       var track = el('div', 'track');
-      ['received', 'working on it', t.status === 'wontfix' ? "won't fix" : t.status === 'cantfix' ? "can't fix" : 'fixed'].forEach(function (s, i) { track.append(el('span', i < reached ? 'on' : '', s)); });
+      ['received', t.status === 'needinfo' ? 'needs info' : 'working on it', t.status === 'wontfix' ? 'not planned' : t.status === 'cantfix' ? "can't fix" : 'fixed'].forEach(function (s, i) { track.append(el('span', i < reached ? 'on' : '', s)); });
       var msgs = el('div', 'msgs');
       // Their report first, then the conversation; the current status sits where it last changed.
       var items = [{ at: t.at, node: message('u', t.note, t.at, t.shots, null, null, false, null, t.noteRx) }];

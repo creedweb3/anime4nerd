@@ -174,7 +174,7 @@ test('the reporter can write back with screenshots; the reply is stored as a mes
   assert.equal([...e.FEEDBACK.store.keys()].filter((k) => k.startsWith('rshot:')).length, 1);
 });
 
-test('writing back on a fixed ticket opens it again; on won\'t fix it stays; archived refuses', async () => {
+test('writing back on a fixed ticket opens it again, so does one that needs info; on won\'t fix it stays; archived refuses', async () => {
   const e = await env();
   const { body: { code } } = await sendReport(e);
   const key = answerKey(e);
@@ -183,6 +183,9 @@ test('writing back on a fixed ticket opens it again; on won\'t fix it stays; arc
   const mark = e.FEEDBACK.store.get(`mark:${key}`);
   assert.equal(mark.opts.metadata.s, 'open');
   assert.equal(mark.value, 'memo', 'the private note is kept');
+  await e.FEEDBACK.put(`mark:${key}`, '', { metadata: { s: 'needinfo', at: '2026-11-21T10:00Z' } });
+  await write(e, { code, text: 'it happens on every episode' });
+  assert.equal(e.FEEDBACK.store.get(`mark:${key}`)?.opts.metadata.s ?? 'open', 'open', 'sending the missing info opens it again');
   await e.FEEDBACK.put(`mark:${key}`, '', { metadata: { s: 'wontfix', at: '2026-11-21T10:00Z' } });
   assert.equal((await write(e, { code, text: 'please reconsider' })).status, 200);
   assert.equal(e.FEEDBACK.store.get(`mark:${key}`).opts.metadata.s, 'wontfix');

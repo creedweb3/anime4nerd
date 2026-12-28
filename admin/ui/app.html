@@ -20,7 +20,7 @@
   /* the site's own colours: red for bugs, light grey for ideas, dim amber for uninstalls;
      status uses the site's green / amber / red, always with its word */
   --c-bug: #e8908f; --c-idea: #d6d6d6; --c-uninstall: #8f7a4e;
-  --s-ok: #9fd3a8; --s-warn: #e3c58a; --s-crit: #e39a9a;
+  --s-ok: #9fd3a8; --s-warn: #e3c58a; --s-info: #9ab8e0; --s-crit: #e39a9a;
   --g: 159, 211, 168; --r: 227, 154, 154; --bar-dim: #3c3c3c;
 }
 @supports not selector(::-webkit-scrollbar) { :root { scrollbar-width: thin; scrollbar-color: var(--line2) transparent; } }
@@ -140,6 +140,7 @@ button { cursor: pointer; }
 .stat-tag { display: inline-flex; align-items: center; gap: 6px; flex: none; color: var(--faint); }
 .stat-tag::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .stat-tag.progress { color: var(--s-warn); }
+.stat-tag.needinfo { color: var(--s-info); }
 .stat-tag.done { color: var(--s-ok); }
 .stat-tag.wontfix { color: var(--dim); text-decoration: line-through; }
 .stat-tag.cantfix { color: var(--s-crit); }
@@ -149,7 +150,7 @@ button { cursor: pointer; }
 .star-btn { background: none; border: 1px solid var(--line2); color: var(--faint); width: 30px; height: 30px; font-size: 15px; line-height: 1; display: grid; place-items: center; }
 .star-btn:hover { color: var(--fg); border-color: var(--fg); }
 .star-btn[aria-pressed="true"] { color: var(--s-warn); border-color: rgba(227, 197, 138, .6); }
-.status-seg { display: grid; grid-template-columns: repeat(5, 1fr); border: 1px solid var(--line); max-width: 650px; }
+.status-seg { display: grid; grid-template-columns: repeat(6, 1fr); border: 1px solid var(--line); max-width: 780px; }
 .status-seg button { display: flex; justify-content: center; align-items: center; gap: 8px; background: none; border: 0; border-left: 1px solid var(--line); color: var(--dim); font-size: 11px; padding: 8px 10px; }
 .status-seg button:first-child { border-left: 0; }
 .status-seg button::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--c, var(--faint)); }
@@ -157,6 +158,7 @@ button { cursor: pointer; }
 .status-seg button[aria-pressed="true"] { color: var(--fg); background: #1c1c1c; box-shadow: inset 0 -2px 0 var(--c, var(--fg)); }
 .status-seg button:disabled { cursor: default; }
 .status-seg [data-s="progress"] { --c: var(--s-warn); }
+.status-seg [data-s="needinfo"] { --c: var(--s-info); }
 .status-seg [data-s="done"] { --c: var(--s-ok); }
 .status-seg [data-s="wontfix"] { --c: var(--dim); }
 .status-seg [data-s="cantfix"] { --c: var(--s-crit); }
@@ -183,16 +185,18 @@ button { cursor: pointer; }
 .chat small b { font-weight: 400; color: var(--dim); }
 .chat.us small b, .chat small i { font-style: normal; color: var(--s-ok); }
 .chat .shots img { width: 160px; height: 90px; }
-.chat-top { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; }
+.chat-top { display: flex; justify-content: space-between; align-items: center; gap: 14px; min-height: 26px; }
+.chat-r { display: inline-flex; align-items: center; gap: 10px; flex: none; }
 .chat .acts { display: none; gap: 12px; flex: none; }
 .chat.us:hover .acts, .chat.us:focus-within .acts, .chat.editing .acts { display: inline-flex; }
 .acts button { background: none; border: 0; padding: 0; color: var(--faint); font: 11px var(--mono); cursor: pointer; }
 .acts button:hover, .acts button:focus-visible { color: var(--on); outline: none; }
 .acts button.danger { color: var(--bad); }
 .chat.editing { border-color: var(--on); }
-/* Reactions: one per side per message, as small icon boxes; the picker is a row of the same boxes. */
+/* Reactions: one per side per message, as small icon boxes at the top right, by the smiley; the
+   picker is a row of the same boxes, just under the message's top line, so a long message never
+   hides what was clicked. */
 .chat { position: relative; }
-.rx-row { display: flex; gap: 6px; }
 .rx, .rx-pick button { display: inline-grid; place-items: center; width: 34px; height: 26px; border: 1px solid var(--line2); background: var(--bg); color: var(--fg); padding: 0; cursor: pointer; }
 .rx[disabled] { cursor: default; color: var(--dim); }
 .rx:not([disabled]):hover, .rx-pick button:hover, .rx-pick button:focus-visible, .rx-pick button.on { border-color: var(--on); color: var(--on); outline: none; }
@@ -344,7 +348,7 @@ button { cursor: pointer; }
       <div class="a-sub">
         <select id="f-ver" aria-label="Version"><option value="">All</option></select>
         <select id="f-br" aria-label="Browser"><option value="">All</option><option>chrome</option><option>firefox</option></select>
-        <select id="f-st" aria-label="Status"><option value="active">Active</option><option value="open">Open</option><option value="progress">In progress</option><option value="starred">Starred</option><option value="done">Done</option><option value="wontfix">Won't fix</option><option value="cantfix">Can't fix</option><option value="">Any</option><option value="archived">Archived</option></select>
+        <select id="f-st" aria-label="Status"><option value="active">Active</option><option value="open">Open</option><option value="progress">In progress</option><option value="needinfo">Needs info</option><option value="starred">Starred</option><option value="done">Done</option><option value="wontfix">Not planned</option><option value="cantfix">Can't fix</option><option value="">Any</option><option value="archived">Archived</option></select>
       </div>
     </div>
     <div class="a-count" id="a-count">Loading…</div>
@@ -465,7 +469,7 @@ const matches = (r) => {
   const full = NOTES.get(r.key)?.note ?? r.p;
   return `${full} ${r.r.join(' ')}`.toLowerCase().includes(query);
 };
-const STATUSES = [['open', 'Open'], ['progress', 'In progress'], ['done', 'Done'], ['wontfix', "Won't fix"], ['cantfix', "Can't fix"]];
+const STATUSES = [['open', 'Open'], ['progress', 'In progress'], ['needinfo', 'Needs info'], ['done', 'Done'], ['wontfix', 'Not planned'], ['cantfix', "Can't fix"]];
 const statusLabel = (s) => STATUSES.find(([k]) => k === s)[1];
 const statusOk = (r) => {
   const f = fv('f-st');
@@ -473,7 +477,7 @@ const statusOk = (r) => {
   if (f === 'archived') return r.archived;
   if (r.archived) return false;
   if (!f) return true;
-  if (f === 'active') return r.status === 'open' || r.status === 'progress';
+  if (f === 'active') return ['open', 'progress', 'needinfo'].includes(r.status);
   if (f === 'starred') return r.star;
   return r.status === f;
 };
@@ -616,7 +620,7 @@ async function setReaction(r, k, id) {
     if (e.message !== 'signed out') showError(`Could not react (${e.message}).`);
   }
 }
-// The smiley that opens the picker, a row of reaction boxes at the bottom of the message; picking ours again takes it back.
+// The smiley that opens the picker, a row of reaction boxes just under the message's top line; picking ours again takes it back.
 function rxAdd(r, k, current) {
   return el('button', { type: 'button', class: 'rx-add', 'aria-label': 'React', title: 'React', onclick: (e) => {
     e.stopPropagation();
@@ -624,8 +628,10 @@ function rxAdd(r, k, current) {
     const open = host.querySelector('.rx-pick');
     document.querySelectorAll('.rx-pick').forEach((x) => x.remove());
     if (open) return;
-    host.append(el('div', { class: 'rx-pick', role: 'menu' }, ...RX.map(([id, name, paths]) =>
-      el('button', { type: 'button', class: id === current ? 'on' : '', title: name, 'aria-label': name, onclick: (ev) => { ev.stopPropagation(); setReaction(r, k, id === current ? '' : id); } }, icon(paths)))));
+    const pick = el('div', { class: 'rx-pick', role: 'menu' }, ...RX.map(([id, name, paths]) =>
+      el('button', { type: 'button', class: id === current ? 'on' : '', title: name, 'aria-label': name, onclick: (ev) => { ev.stopPropagation(); setReaction(r, k, id === current ? '' : id); } }, icon(paths))));
+    const top = host.querySelector(':scope > .chat-top');
+    if (top) top.after(pick); else host.append(pick);
   } }, icon(RX_ADD));
 }
 document.addEventListener('click', () => document.querySelectorAll('.rx-pick').forEach((x) => x.remove()));
@@ -670,11 +676,13 @@ const base64Of = (blob) => new Promise((ok, no) => {
 });
 
 // Same words as the reporter's ticket page (site/tickets.html), so this view matches what they see.
-const EVENT = { progress: ['marked working on it', 'var(--s-warn)'], done: ['marked fixed', 'var(--s-ok)'], wontfix: ["marked won't fix", 'var(--dim)'], cantfix: ["marked can't fix", 'var(--s-crit)'] };
+const EVENT = { progress: ['marked working on it', 'var(--s-warn)'], needinfo: ['asked for more info', 'var(--s-info)'], done: ['marked fixed', 'var(--s-ok)'], wontfix: ['marked not planned', 'var(--dim)'], cantfix: ["marked can't fix", 'var(--s-crit)'] };
 const CLOSED = {
+  progress: ['var(--s-warn)', 'Working on it.', 'Work on this has started and a fix should come soon, in a coming update. This page shows when it is done.'],
+  needinfo: ['var(--s-info)', 'Needs more info.', "There isn't enough detail yet to fix or build this. The last reply says what is missing; write back with it and work picks up again."],
   done: ['var(--s-ok)', 'Fixed.', 'Still happening after the update? Write back and this opens again.'],
-  wontfix: ['var(--dim)', "Closed: won't fix.", 'The last reply explains why. Questions or thoughts on it? Write back, every message is read.'],
-  cantfix: ['var(--s-crit)', "Closed: can't fix.", 'This one is outside what the extension can change; the last reply explains why.'],
+  wontfix: ['var(--dim)', 'Closed: not planned.', "This could be done, but it won't be added: it doesn't fit what Anime4Nerd is for, or it works this way on purpose. The last reply explains why. Questions or thoughts on it? Write back, every message is read."],
+  cantfix: ['var(--s-crit)', "Closed: can't fix (technical limit).", "A technical limit blocks this: the browser, the site or the video itself doesn't allow it, so the extension can't change it. The last reply explains which."],
   archived: ['var(--faint)', 'This conversation is closed.', 'Replies are off here. If something comes up again, send a new report: it gets its own code.'],
 };
 
@@ -722,15 +730,15 @@ function chatBox(r) {
     return el('span', { class: 'acts' }, editBtn, unsendBtn);
   };
   const bubbles = msgs.map((m) => el('div', { class: `chat ${m.f === 'a' ? 'us' : 'you'}${ed && m.f === 'a' && m.k === ed.k ? ' editing' : ''}` },
-    el('div', { class: 'chat-top' }, el('small', {}, el('b', {}, m.f === 'a' ? 'you · anime4nerd' : 'reporter'), ` · ${when(m.at)} UTC${m.e ? ' · edited' : ''}`), m.f === 'u' && m.k ? rxAdd(r, m.k, m.rx) : acts(m)),
+    el('div', { class: 'chat-top' }, el('small', {}, el('b', {}, m.f === 'a' ? 'you · anime4nerd' : 'reporter'), ` · ${when(m.at)} UTC${m.e ? ' · edited' : ''}`), el('span', { class: 'chat-r' },
+      m.rx ? rxBox(m.rx, m.f === 'u', () => setReaction(r, m.k, '')) : null, m.f === 'u' && m.k ? rxAdd(r, m.k, m.rx) : acts(m))),
     m.t ? el('p', {}, m.t) : null,
     m.s ? el('div', { class: 'shots' }, ...Array.from({ length: m.s }, (_, k) => {
       // A picture we just sent shows from memory until the next load.
       const src = m.local?.[k] ?? msgShotUrl(r, m, k + 1);
       // A picture that loads late grows its message: keep the newest message in view.
       return el('img', { src, alt: `Screenshot ${k + 1}`, onclick: () => openLb(src), onload: (e) => { const c = e.target.closest('.chats'); if (c) c.scrollTop = c.scrollHeight; } });
-    })) : null,
-    m.rx ? el('div', { class: 'rx-row' }, rxBox(m.rx, m.f === 'u', () => setReaction(r, m.k, ''))) : null));
+    })) : null));
   if (bubbles.length && r.thread?.last === 'a') {
     bubbles.at(-1).querySelector('small').append(r.thread.seen ? el('i', {}, ' · seen') : ' · not seen yet');
   }
