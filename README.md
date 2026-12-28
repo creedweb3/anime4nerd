@@ -81,5 +81,5 @@ npm run pack:firefox     # also writes "Anime4Nerd firefox.zip"
 
 <div align="center">
 <br>
-<sub>Banner and before/after frame: <i>Bleach</i>, episode 266 (© Tite Kubo / Shueisha, TV Tokyo, dentsu, Pierrot), one 480p frame cropped and upscaled for comparison.<br>Store listings: <a href="docs/STORE_LISTING.md">Chrome Web Store</a> · <a href="docs/AMO_LISTING.md">Firefox Add-ons</a>. Not affiliated with bloc97 or any streaming site.</sub>
+<sub>Banner and before/after frame: <i>Bleach</i>, episode 266 (© Tite Kubo / Shueisha, TV Tokyo, dentsu, Pierrot), one 480p frame cropped and upscaled for comparison.<br>Store listings: <a href="docs/STORE_LISTING.md">Chrome Web Store</a> · <a href="docs/AMO_LISTING.md">Firefox Add-ons</a>. Not affiliated with bloc97 or any streaming site.<br>Made by <a href="https://github.com/creedweb3">Creed</a></sub>
 </div>
