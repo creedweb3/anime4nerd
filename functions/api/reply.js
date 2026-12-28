@@ -2,7 +2,8 @@
 //
 // Body: {"code", "text", "shots"?, "token"}. Same order of work as /api/send, cheapest first:
 // shape checks, Turnstile (action "reply"), then KV. A ticket the admin archived takes no more
-// messages; writing back on one marked fixed opens it again; won't fix and can't fix stay as they are.
+// messages; writing back on one marked fixed, or one waiting for more info, opens it again; won't fix and
+// can't fix stay as they are.
 // Limits: 10 write-backs per visitor per day, 50 for everyone, 50 messages per ticket, and
 // screenshots share /api/send's daily screenshot ceilings.
 import {
@@ -109,8 +110,9 @@ export async function handle(request, env, fetchFn = fetch) {
     // Writing back also counts as having read everything before it (server/tickets.js unseenCount).
     const next = withMessage(myMsgs, { t: text, at: minute, ts: Date.now(), ...(kept.length ? { s: kept.length } : {}) }, sideExtras(mine));
     await kvCall(() => kv.put(`msgu:${key}`, next.value, { metadata: next.metadata }));
-    // Still broken after a fix: the ticket opens again, keeping the admin's note, star and so on.
-    if (status.status === 'done') {
+    // Still broken after a fix, or the missing details sent: the ticket opens again, keeping the
+    // admin's note, star and so on.
+    if (status.status === 'done' || status.status === 'needinfo') {
       const reopened = markMetadata({ ...status, status: 'open', since: minute }, mark.value ?? '');
       if (reopened) await kvCall(() => kv.put(`mark:${key}`, mark.value ?? '', { metadata: reopened }));
       else await kvCall(() => kv.delete(`mark:${key}`));

@@ -32,7 +32,7 @@ const CODE = new RegExp(`^A4N-${GROUP}-${GROUP}-${GROUP}$`);
 export const MAX_MSGS = 50; // per ticket, both sides together
 export const MAX_REPORTER_TEXT = 1000;
 export const MAX_ADMIN_TEXT = 2000;
-export const STATUSES = ['open', 'progress', 'done', 'wontfix', 'cantfix'];
+export const STATUSES = ['open', 'progress', 'needinfo', 'done', 'wontfix', 'cantfix'];
 
 export function newCode() {
   const bytes = crypto.getRandomValues(new Uint8Array(12));
