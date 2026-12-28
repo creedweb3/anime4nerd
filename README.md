@@ -6,7 +6,7 @@
 
 <a href="https://chromewebstore.google.com/detail/anime4nerd/kblnmcdmlgeidaclnhjmcffefmkehkpm"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/hdr-chrome-dark.png"><img src="docs/readme/hdr-chrome-light.png" alt="Get it on the Chrome Web Store" width="236"></picture></a>&nbsp;&nbsp;
 <a href="https://addons.mozilla.org/firefox/addon/anime4nerd/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/hdr-firefox-dark.png"><img src="docs/readme/hdr-firefox-light.png" alt="Get it on Firefox Add-ons" width="236"></picture></a><br>
-<a href="https://chromewebstore.google.com/detail/anime4nerd/kblnmcdmlgeidaclnhjmcffefmkehkpm/reviews"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/hdr-proof-dark.png"><img src="docs/readme/hdr-proof-light.png" alt="Rated 5.0 out of 5 from 21 ratings · 1,000+ users · MIT, open source" width="485"></picture></a>
+<a href="https://chromewebstore.google.com/detail/anime4nerd/kblnmcdmlgeidaclnhjmcffefmkehkpm/reviews"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/hdr-proof-dark.png"><img src="docs/readme/hdr-proof-light.png" alt="Rated 5.0 out of 5 from 30 ratings · 1,000+ users · MIT, open source" width="485"></picture></a>
 
 **The original Anime4K neural upscaler, live on your own GPU.**<br>
 Switch it on for any web video and every frame is restored and upscaled 2× to 8× while it plays.
