@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- New store name: "Anime4Nerd: AI Anime Upscaler (Anime4K)", the same on
+  Chrome and Firefox, with a plain-words summary ("watch anime in up to 4K").
+
+### Removed
+- The one-time thank-you note for 1,000 users. Its flag is deleted from
+  storage on update. The code is kept in docs/archive/1k-thanks-note/ for a
+  later milestone.
+
 ## 1.6.1 (2026-12-25)
 
 ### Changed

@@ -1,7 +1,7 @@
 {
   "name": "anime4nerd",
   "version": "1.6.1",
-  "description": "Anime4Nerd: real-time 2x–8x Anime4K upscaling for web video (browser extension).",
+  "description": "Anime4Nerd: AI anime upscaler browser extension. Watch anime in up to 4K, live, with Anime4K on your GPU.",
   "main": "index.js",
   "directories": {
     "doc": "docs"

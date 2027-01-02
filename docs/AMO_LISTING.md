@@ -3,12 +3,12 @@
 Companion to `docs/STORE_LISTING.md` (Chrome Web Store). Upload `Anime4Nerd firefox.zip`
 (from `npm run pack:firefox`) plus a source archive; see "Source code and notes to reviewer".
 
-**Name:** Anime4Nerd
+**Name:** Anime4Nerd: AI Anime Upscaler (Anime4K) (from `manifest.json`, same as Chrome; AMO allows 45 characters)
 
 **Add-on URL slug:** anime4nerd (the AMO link becomes https://addons.mozilla.org/firefox/addon/anime4nerd/ if the slug is free)
 
 **Summary (250 chars max):**
-Real-time 2x–8x Anime4K upscaling for any web video. Runs the original bloc97 shaders in WebGL2 on your GPU. Nothing about you is sent; the video never leaves your browser. Also upscales manga reader pages.
+AI anime upscaler for Firefox: watch anime in up to 4K on any video site. Sharper lines, less blur, live while it plays, on your own GPU. Also sharpens manga reader pages. No account, no tracking, free and open source.
 
 **Categories:** Photos, Music & Videos
 
@@ -16,37 +16,45 @@ Real-time 2x–8x Anime4K upscaling for any web video. Runs the original bloc97 
 
 **Description:**
 
-Anime4Nerd runs the open-source Anime4K shaders on any web video, live, in your browser. Switch a video on and it is restored and upscaled 2× (or more) on your GPU while it plays: cleaner lines, less blur, less noise.
+Watch anime in up to 4K, right in Firefox.
 
-What you get
-• Six presets: Mode A / B / C and their stronger A+A / B+B / C+A variants
-• Optional line effects: darken lines, thin lines
-• Upscale factor: auto (4× when a small video is shown large), or 2× up to 8×, capped to what your GPU can hold
-• Anti-alias (on by default): when the upscale is bigger than the player, it is shrunk with a proper filter, so thin lines stay smooth instead of shimmering
-• Fullscreen menu: change preset, line effects, upscale factor, shaders, screen fit and color profile without leaving fullscreen, including embedded players and F11
-• Screen fit for ultrawide and other screens shaped unlike the video: keep the black bars (Original), zoom to fill, or stretch to fill; only offered when the shapes differ
-• Shaders: auto (Anime4K's largest VL networks, switching to the lighter M ones when your GPU falls behind), hq (VL, switching only when frames drop), or fast (always M, about a third of the GPU work, nearly the same picture)
-• Works on embedded players too (videos inside iframes are found automatically)
-• Live performance panel: output frame rate and output size, and whether it keeps up with the video
-• Per-site switch that is remembered, so the next episode is already upscaled
-• Manga mode: upscales the pages of manga readers once per chapter (Alt+M shows the originals)
-• Color controls: brightness, contrast, saturation, temperature, tone (blacks, shadows, highlights, whites) and more, with ready-made looks and saved profiles
-• Settings sync between your own browsers through Firefox Sync, if you use it
-• Something wrong? The bug icon in the popup opens a short report form with your version filled in; replies come back on the website, no account needed
+Anime4Nerd is a free AI anime upscaler. Turn it on and the video you are watching gets sharper and cleaner while it plays: crisp lines, less blur, less noise. Old or low-quality episodes look closer to HD, and a 1080p episode becomes 4K. It works on almost any video site, with no account and no setup.
 
-How it works
-The original Anime4K GLSL shaders by bloc97 are loaded unchanged and run through WebGL2. Each video frame goes through the chosen chain of convolution passes and the result is drawn on a canvas over the player. The networks upscale exactly 2× per pass (1080p → 2160p); higher factors chain extra 2× passes.
+★ UPSCALE: SHARPER ANIME
+• One switch: open the popup, turn it on, done
+• Up to 4K and beyond, using the original Anime4K AI upscaler
+• Six ready-made styles, from soft and clean to extra sharp
+• Optional thinner and darker lines for a cleaner, hand-drawn look
+• Adjusts itself to your graphics card, so weaker PCs can still use it
+• Remembers each site, so the next episode is already sharp
 
-Performance
-Speed is about the same as in Chrome: on an RTX 2060, 1080p60 → 4K with Mode A runs at about 57 fps in Firefox (55 in Chrome). Firefox does not offer GPU timer queries to WebGL, so the popup shows "GPU timing not available in this browser" where Chrome shows GPU milliseconds per frame; it still tells you whether upscaling keeps up with the video.
+★ COLOR GRADE: MAKE IT LOOK THE WAY YOU LIKE
+• Brightness, contrast, saturation, warmth and more
+• Ready-made looks, plus your own saved profiles
+• Switch profiles without leaving fullscreen
 
-Privacy
-No personal data is collected, nothing about you is sent, no accounts; the only downloads are the page images a manga reader already shows (manga mode). It only finds videos on the page and does nothing until you switch one on, and the video stays on your machine. The popup's bug icon and the page shown after removal open optional forms on our website; they send only what you write (and any screenshots you attach), and only when you press send. Full policy: https://anime4nerd.com/privacy
+★ MORE
+• Fullscreen menu: change everything without leaving fullscreen
+• Ultrawide screens: fill the whole screen, no black bars (optional)
+• Manga mode: sharpens the pages of manga reader sites too
+• Works with players embedded in other pages
 
-Requirements
-Firefox 140 or newer and a GPU with WebGL2. The video must be served with CORS (most players do this). DRM video (Widevine) cannot be read by any extension.
+★ PRIVATE AND FREE
+• No account, no ads, no tracking
+• Everything runs on your own computer. The video never leaves your machine
+• Free and open source (MIT): https://github.com/creedweb3/anime4nerd
 
-Not affiliated with bloc97 or any streaming site. Anime4K is MIT licensed. Source code: https://github.com/creedweb3/anime4nerd
+HOW WELL DOES IT RUN?
+It uses your graphics card (GPU), so smoothness depends on your GPU. On "auto" it picks the strongest setting your GPU can keep up with and steps down if it falls behind. Speed in Firefox is about the same as in Chrome.
+
+GOOD TO KNOW
+• Needs Firefox 140 or newer on desktop
+• Videos protected by DRM (like Netflix) can't be read by any extension, so they can't be upscaled
+• HDR output is Chrome-only for now
+• Not affiliated with any streaming site or with the creator of Anime4K
+
+Problem or idea? Press the bug icon in the popup, or visit https://anime4nerd.com/report
+Privacy policy: https://anime4nerd.com/privacy
 
 ## Store fields
 
@@ -105,7 +113,6 @@ NEW IN 1.6.1: only the website address (pages.dev -> anime4nerd.com, src/site-li
 NEW IN 1.6.0 (no new permissions, no new network requests)
 - Shaders setting (auto | hq | fast, src/settings.ts) picks Anime4K's VL or M networks; auto and hq switch to M when frames drop. One more unchanged Anime4K .glsl (Upscale_Denoise_CNN_x2_M).
 - Tone sliders in the color tab (math in src/color.ts).
-- One-time thank-you note in the popup: one storage.local key (src/thanks-note.ts), drawn with DOM calls and a canvas, no innerHTML.
 - HDR output is Chrome-only; the Firefox build never starts it (__FIREFOX__, src/hdr-support.ts).
 Validator warning "dom.openOrClosedShadowRoot is not supported": a Chromium-only fallback. Firefox takes element.openOrClosedShadowRoot first, so that call never runs in Firefox.
 

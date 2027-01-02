@@ -79,6 +79,9 @@ function seoHead(src, path) {
     const faq = [...src.matchAll(/<details name="faq"[^>]*><summary>([\s\S]*?)<\/summary><p>([\s\S]*?)<\/p><\/details>/g)]
       .map((m) => ({ '@type': 'Question', name: text(m[1]), acceptedAnswer: { '@type': 'Answer', text: text(m[2]) } }));
     if (faq.length < 5) throw new Error('site/index.html: the FAQ changed shape; update seoHead in site/build.mjs');
+    // The store rating the hero shows ("4.9 … 18 ratings"), so the rating in the data always matches the page.
+    const rating = src.match(/class="proof"[^>]*>[\s\S]*?<b>([\d.]+)<\/b><span>(\d+) ratings/);
+    if (!rating) throw new Error('site/index.html: the hero rating line changed shape; update seoHead in site/build.mjs');
     head += ldJson({
       '@context': 'https://schema.org',
       '@graph': [
@@ -99,13 +102,14 @@ function seoHead(src, path) {
           softwareVersion: VERSION_NOW,
           offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
           isAccessibleForFree: true,
+          aggregateRating: { '@type': 'AggregateRating', ratingValue: rating[1], ratingCount: rating[2], bestRating: '5', worstRating: '1' },
           license: `${GITHUB}/blob/main/LICENSE`,
           installUrl: CHROME_STORE,
           downloadUrl: [CHROME_STORE, FIREFOX_STORE],
           sameAs: [CHROME_STORE, FIREFOX_STORE, GITHUB],
           author,
           featureList: [
-            'Real-time Anime4K upscaling of any web video, 2x to 8x, on the GPU (WebGL2)',
+            'AI anime upscaling of any web video, live, up to 4K and beyond, on the GPU (Anime4K in WebGL2)',
             'Six presets: Mode A, B, C and A+A, B+B, C+A',
             'Shaders that follow the GPU: large VL networks, switching to M when the GPU falls behind',
             'HDR output on HDR displays (Chrome)',
@@ -237,7 +241,7 @@ writeFileSync(join(out, 'llms.txt'), `# Anime4Nerd
 > video frames never leave the browser.
 
 Key facts:
-- Upscales 2x to 8x (auto picks 4x when a small video fills a large screen), capped to what the GPU can hold.
+- Upscales any web video to 4K and beyond: 2x to 8x (auto picks 4x when a small video fills a large screen), capped to what the GPU can hold.
 - Six presets: Mode A, B, C and the stronger A+A, B+B, C+A. Optional line darkening and thinning.
 - Shaders: auto (default) runs Anime4K's large VL networks and switches to the lighter M networks when the GPU falls behind; hq does the same only when frames drop; fast always runs M.
 - HDR output on HDR displays (Chrome), colour grading with tone sliders and saved profiles, manga mode for reader pages, a fullscreen menu and screen fit for ultrawide screens.

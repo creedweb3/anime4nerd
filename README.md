@@ -9,7 +9,7 @@
 <a href="https://chromewebstore.google.com/detail/anime4nerd/kblnmcdmlgeidaclnhjmcffefmkehkpm/reviews"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/hdr-proof-dark.png"><img src="docs/readme/hdr-proof-light.png" alt="Rated 5.0 out of 5 from 36 ratings · 1,000+ users · MIT, open source" width="485"></picture></a>
 
 **The original Anime4K neural upscaler, live on your own GPU.**<br>
-Switch it on for any web video and every frame is restored and upscaled 2× to 8× while it plays.
+Switch it on for any web video and every frame gets sharper and cleaner while it plays, up to 4K and beyond.
 
 <sub><a href="https://anime4nerd.com/">anime4nerd.com</a> &nbsp;·&nbsp; <a href="https://anime4nerd.com/report">Report a problem</a> &nbsp;·&nbsp; <a href="https://github.com/creedweb3/anime4nerd/releases">Releases</a></sub>
 
@@ -21,7 +21,7 @@ Switch it on for any web video and every frame is restored and upscaled 2× to 8
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/store/anime4nerd-1-hero.png" alt="The popup on a video"><br><b>Any web video, one switch.</b> Six presets, line effects, shaders that adapt to your GPU, 2× to 8× output, a live GPU meter, and a per-site switch that remembers the next episode.<br><br><img src="docs/store/anime4nerd-3-manga.png" alt="Manga mode"><br><b>Manga mode.</b> Manga reader pages upscaled once per chapter, with a page map. <kbd>Alt</kbd>+<kbd>M</kbd> shows the originals.</td>
+<td width="50%" valign="top"><img src="docs/store/anime4nerd-1-hero.png" alt="The popup on a video"><br><b>Any web video, one switch.</b> Six presets, line effects, shaders that adapt to your GPU, output up to 4K and beyond, a live GPU meter, and a per-site switch that remembers the next episode.<br><br><img src="docs/store/anime4nerd-3-manga.png" alt="Manga mode"><br><b>Manga mode.</b> Manga reader pages upscaled once per chapter, with a page map. <kbd>Alt</kbd>+<kbd>M</kbd> shows the originals.</td>
 <td width="50%" valign="top"><img src="docs/store/anime4nerd-2-compare.png" alt="Before and after"><br><b>Cleaner lines, less blur.</b> bloc97's original Anime4K shaders, unchanged, run through WebGL2. No third-party port.<br><br><img src="docs/store/anime4nerd-4-color.png" alt="Color controls"><br><b>Color controls.</b> Fourteen controls (VLC's units where VLC has them), five ready-made looks and your own profiles; the fullscreen menu switches profiles.</td>
 </tr>
 </table>
